@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { FinishId } from "@/lib/finishes";
 import type { Layout } from "@/lib/layouts";
 import { plainDesign } from "@/lib/samples";
-import { developed, type Shot } from "@/lib/shots";
+import { toCanvas, type Shot } from "@/lib/shots";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
 import styles from "./PickStep.module.css";
@@ -22,7 +22,7 @@ export default function PickStep({ layout, finish, shots, picks, onPicks, date, 
 }) {
   const [held, setHeld] = useState<number | null>(null);
   const design = useMemo(() => plainDesign(finish), [finish]);
-  const pictures = useMemo(() => new Map(shots.map((shot) => [shot.id, developed(shot.motion.at(-1) ?? shot.still, "none")])), [shots]);
+  const pictures = useMemo(() => new Map(shots.map((shot) => [shot.id, toCanvas(shot.still)])), [shots]);
   const photos = useMemo(() => layout.cells.map((_, i) => (picks[i] == null ? null : pictures.get(picks[i]!) ?? null)), [layout, picks, pictures]);
   const total = layout.cells.length;
   const filled = picks.filter((id) => id !== null).length;
@@ -83,7 +83,7 @@ export default function PickStep({ layout, finish, shots, picks, onPicks, date, 
               <li key={shot.id}>
                 <button type="button" aria-pressed={at >= 0} onClick={() => tapShot(shot.id)} disabled={at < 0 && filled === total && held === null}
                   aria-label={`Cut ${i + 1}${at >= 0 ? `, in place ${at + 1}` : ""}`}>
-                  <ShotThumb image={shot.motion.at(-1)!} />
+                  <ShotThumb image={shot.thumb} />
                   {at >= 0 && <span className={styles.mark}>{at + 1}</span>}
                 </button>
               </li>

@@ -6,6 +6,8 @@ import type { FilterId } from "./filters";
 
 export interface Design {
   filter: FilterId;
+  /** Turns the photos left to right. Stickers, lettering and frame stay as they are. */
+  flip: boolean;
   finish: FinishId;
   stickers: PlacedSticker[];
   caption: string;
@@ -79,7 +81,13 @@ export function renderPrint(
       ctx.fillStyle = "rgba(255,255,255,.55)";
       ctx.fillRect(cell.x, cell.y + cell.h, cell.w + 4, 4);
     }
-    if (photo) ctx.drawImage(photo, cell.x, cell.y, cell.w, cell.h);
+    if (photo && design.flip) {
+      ctx.save();
+      ctx.translate(cell.x * 2 + cell.w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(photo, cell.x, cell.y, cell.w, cell.h);
+      ctx.restore();
+    } else if (photo) ctx.drawImage(photo, cell.x, cell.y, cell.w, cell.h);
     else {
       ctx.fillStyle = "#e3e7ec";
       ctx.fillRect(cell.x, cell.y, cell.w, cell.h);

@@ -6,7 +6,7 @@ import { renderPrint, type Design } from "./print";
 import { context, makeCanvas } from "./random";
 
 export const plainDesign = (finish: FinishId): Design => ({
-  filter: "none", finish, stickers: [], caption: "", showDate: false, showQr: false,
+  filter: "none", flip: false, finish, stickers: [], caption: "", showDate: false, showQr: false,
 });
 
 /** A finished print with drawn visitors in it. `variant` changes who came and how they posed. */
