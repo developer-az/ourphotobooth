@@ -10,10 +10,9 @@ TOP = 2.60
 SKY = (0.365, 0.545, 0.81)
 
 
-def seamless(mat):
+def seamless(mat, x0=-0.60, x1=0.97, wall=BACK - 0.13, drop=2.43, front=-0.36):
     """Paper hanging off its roll, bending forward over the floor. It buckles a little, as paper does."""
-    x0, x1 = -0.93, 0.97
-    wall, drop, bend, front = BACK - 0.13, 2.43, 0.36, -0.36
+    bend = 0.36
     path = [(wall + 0.035 * math.exp(-(drop - z) * 14), z) for z in [drop - i * 0.02 for i in range(int((drop - bend) / 0.02) + 1)]]
     path += [(wall - bend + bend * math.cos(a), bend - bend * math.sin(a)) for a in [i / 30 * math.pi / 2 for i in range(1, 31)]]
     path += [(y, 0.0) for y in [wall - bend - i * 0.02 for i in range(1, int((wall - bend - front) / 0.02) + 1)]]
@@ -185,29 +184,7 @@ def build():
     for i in range(6):
         box("vent", (0.62 + i * 0.03, -0.55, TOP - 0.006), (0.638 + i * 0.03, -0.15, TOP + 0.002), plastic, 0.001)
 
-    # ---- camera cabinet
-    f = -0.86
-    box("cabinet", (-0.27, FRONT, 0.0), (0.27, f, 2.02), lacquer, 0.010)
-    box("cabinet seam", (-0.271, FRONT, 0.918), (0.271, f + 0.0006, 0.9205), dark, 0)
-    box("face", (-0.215, f - 0.004, 0.99), (0.215, f + 0.004, 1.70), glass, 0.006)
-    turned("lens barrel", [(0.030, 0), (0.044, 0), (0.044, 0.044), (0.041, 0.050), (0.036, 0.050), (0.033, 0.040), (0.027, 0.036), (0.027, 0.01)], (0, f + 0.003, EYE), black, "y")
-    turned("lens", [(0.00001, 0.033), (0.012, 0.0315), (0.021, 0.027), (0.028, 0.020)], (0, f + 0.003, EYE), plain("lens", (0.01, 0.006, 0.03), 0.02, coat=1, mottled=0, spec=1.0), "y")
-    turned("lens ring", [(0.0405, 0.0501), (0.0412, 0.0506), (0.0419, 0.0501)], (0, f + 0.003, EYE), plastic, "y")
-    disc("tally", 0.0032, 0.001, (0.075, f + 0.004, EYE + 0.035), glow("tally light", (1, 0.03, 0.02), 9), "y", 0.0004)
-    words("여기를 보세요", 0.018, (0, f + 0.0043, EYE + 0.088), glow("etched", (0.8, 0.86, 0.95), 0.6, base=0), "y", depth=0)
-    screen(f + 0.0035, 1.02, 1.375, (0.40, 0.60, 0.90))
-    box("shelf", (-0.27, f, 0.895), (0.27, f + 0.13, 0.917), lacquer, 0.004)
-    box("reader", (0.09, f + 0.012, 0.917), (0.175, f + 0.098, 0.960), black, 0.006)
-    box("reader light", (0.112, f + 0.0985, 0.937), (0.153, f + 0.099, 0.940), glow("reader led", (0.1, 1, 0.35), 2.5), 0)
-    red = plain("red button", (0.55, 0.03, 0.03), 0.35)
-    white_c = plain("white cable", (0.70, 0.70, 0.68), 0.45)
-    turned("remote", [(0.00001, 0.0), (0.012, 0.002), (0.0155, 0.01), (0.0145, 0.06), (0.0125, 0.088), (0.009, 0.094), (0.00001, 0.095)], (-0.12, f + 0.068, 0.9175), plastic, "z")
-    disc("remote button", 0.0075, 0.005, (-0.12, f + 0.068, 1.0115), red, "z")
-    coil("cable", (-0.268, f + 0.012, 0.80), (-0.135, f + 0.066, 0.922), 0.16, 0.0085, 0.0019, 34, white_c)
-    # Print slot at hip height
-    box("slot rim", (-0.10, f - 0.002, 0.655), (0.10, f + 0.006, 0.765), black, 0.004)
-    box("slot", (-0.085, f + 0.0055, 0.675), (0.085, f + 0.0066, 0.745), dark, 0)
-    words("사진 나오는 곳", 0.017, (0, f + 0.0008, 0.79), ink, "y", depth=0.0002)
+    cabinet(FRONT, -0.86, lacquer, (0.40, 0.60, 0.90))
 
     # ---- left wall: round mirror, peg rail with things to wear, a shelf
     turned("mirror rim", [(0.205, 0), (0.222, 0), (0.224, 0.012), (0.219, 0.018), (0.207, 0.016)], (L, -0.32, 1.52), plain("oak", (0.48, 0.32, 0.18), 0.45, mottled=0.12), "x", 128)

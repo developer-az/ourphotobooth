@@ -380,6 +380,33 @@ def screen(y, z0, z1, tint):
     words("리모컨을 눌러 주세요", 0.018, (0, f + 0.0002, z0 + 0.026), ink, "y", weight=0.0005, depth=0)
 
 
+def cabinet(back, f, lacquer, tint, half=0.27, top=2.02, dark_remote=False):
+    """The camera cabinet: lens behind glass, live screen, shelf with the remote on its curly cable, print slot."""
+    black = plain("cabinet black", (0.014, 0.014, 0.016), 0.36, bump=0.00002)
+    glass = plain("cabinet glass", (0.006, 0.006, 0.008), 0.05, coat=1.0, mottled=0)
+    white = plain("cabinet white", (0.74, 0.74, 0.72), 0.38)
+    dark = plain("cabinet gap", (0.015, 0.015, 0.016), 0.7)
+    grip = black if dark_remote else white
+    box("cabinet", (-half, back, 0.0), (half, f, top), lacquer, 0.010)
+    box("cabinet seam", (-half - 0.001, back, 0.918), (half + 0.001, f + 0.0006, 0.9205), dark, 0)
+    box("face", (-0.215, f - 0.004, 0.99), (0.215, f + 0.004, 1.70), glass, 0.006)
+    turned("lens barrel", [(0.030, 0), (0.044, 0), (0.044, 0.044), (0.041, 0.050), (0.036, 0.050), (0.033, 0.040), (0.027, 0.036), (0.027, 0.01)], (0, f + 0.003, EYE), black, "y")
+    turned("lens", [(0.00001, 0.033), (0.012, 0.0315), (0.021, 0.027), (0.028, 0.020)], (0, f + 0.003, EYE), plain("lens", (0.01, 0.006, 0.03), 0.02, coat=1, mottled=0, spec=1.0), "y")
+    turned("lens ring", [(0.0405, 0.0501), (0.0412, 0.0506), (0.0419, 0.0501)], (0, f + 0.003, EYE), white, "y")
+    disc("tally", 0.0032, 0.001, (0.075, f + 0.004, EYE + 0.035), glow("tally light", (1, 0.03, 0.02), 9), "y", 0.0004)
+    words("여기를 보세요", 0.018, (0, f + 0.0043, EYE + 0.088), glow("etched", (0.8, 0.86, 0.95), 0.6, base=0), "y", depth=0)
+    screen(f + 0.0035, 1.02, 1.375, tint)
+    box("shelf", (-half, f, 0.895), (half, f + 0.13, 0.917), lacquer, 0.004)
+    box("reader", (0.09, f + 0.012, 0.917), (0.175, f + 0.098, 0.960), black, 0.006)
+    box("reader light", (0.112, f + 0.0985, 0.937), (0.153, f + 0.099, 0.940), glow("reader led", (0.1, 1, 0.35), 2.5), 0)
+    turned("remote", [(0.00001, 0.0), (0.012, 0.002), (0.0155, 0.01), (0.0145, 0.06), (0.0125, 0.088), (0.009, 0.094), (0.00001, 0.095)], (-0.12, f + 0.068, 0.9175), grip, "z")
+    disc("remote button", 0.0075, 0.005, (-0.12, f + 0.068, 1.0115), plain("red button", (0.55, 0.03, 0.03), 0.35), "z")
+    coil("cable", (-half + 0.002, f + 0.012, 0.80), (-0.135, f + 0.066, 0.922), 0.16, 0.0085, 0.0019, 34, grip)
+    box("slot rim", (-0.10, f - 0.002, 0.655), (0.10, f + 0.006, 0.765), black, 0.004)
+    box("slot", (-0.085, f + 0.0055, 0.675), (0.085, f + 0.0066, 0.745), dark, 0)
+    words("사진 나오는 곳", 0.017, (0, f + 0.0008, 0.79), white if dark_remote else plain("cabinet ink", (0.03, 0.045, 0.09), 0.5), "y", depth=0.0002)
+
+
 # ---------------------------------------------------------------- cameras
 
 def booth_camera(at=(0, -0.8, EYE), yaw=0.0, pitch=0.0, tall=52.0, stop=4.0, focus=0.8):
