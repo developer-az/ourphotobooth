@@ -6,18 +6,19 @@ import { context, makeCanvas } from "./random";
 export function paintScene(w: number, h: number, booth: Exclude<BoothId, "own">): Scene {
   const canvas = makeCanvas(w, h);
   paintBackdrop(context(canvas, { willReadFrequently: true }), canvas.width, canvas.height, booth);
-  return behindVisitor(canvas, ROOM_LIGHTS[booth]);
+  return behindVisitor(canvas, ROOM_LIGHTS[booth], 0.004);
 }
 
 /**
  * Turns a picture of a room, drawn, rendered or photographed, into the wall as
  * the camera behind a visitor sees it: a step out of focus, because the face is
- * in focus. The canvas has the size of the photo and is emptied afterwards.
+ * in focus. `blur` is a share of the width; drawn walls have hard lines and need
+ * more. The canvas has the size of the photo and is emptied afterwards.
  */
-export function behindVisitor(canvas: HTMLCanvasElement, light: RoomLight): Scene {
+export function behindVisitor(canvas: HTMLCanvasElement, light: RoomLight, blur = 0.002): Scene {
   const { data, width, height } = context(canvas, { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
   canvas.width = canvas.height = 0;
-  const radius = Math.max(1, Math.round(width * 0.004));
+  const radius = Math.max(1, Math.round(width * blur));
   for (let c = 0; c < 3; c++) {
     let plane: Float32Array = new Float32Array(width * height);
     for (let i = 0; i < plane.length; i++) plane[i] = data[i * 4 + c];

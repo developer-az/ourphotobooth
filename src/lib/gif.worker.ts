@@ -19,6 +19,8 @@ const COLOURS = 255;
 const SAME = 255;
 /** A pixel is only drawn again once it differs by more than this. Less is camera noise, which would flicker. */
 const HOLD = 7;
+/** Smaller differences are caught up with a few pixels at a time, or a moving shadow would leave rings on the wall. */
+const DRIFT = 2;
 
 /** One palette for the whole film, so colours never jump from frame to frame. */
 function sharedPalette(frames: Uint8ClampedArray[]) {
@@ -79,7 +81,8 @@ scope.onmessage = ({ data: { frames: buffers, order, width, height, delay } }) =
         const r = px[k];
         const g = px[k + 1];
         const b = px[k + 2];
-        if (n && Math.abs(r - shown[k]) <= HOLD && Math.abs(g - shown[k + 1]) <= HOLD && Math.abs(b - shown[k + 2]) <= HOLD) {
+        const off = Math.max(Math.abs(r - shown[k]), Math.abs(g - shown[k + 1]), Math.abs(b - shown[k + 2]));
+        if (n && off <= (((x * 5 + y * 3 + n) & 3) === 0 ? DRIFT : HOLD)) {
           index[i] = SAME;
           continue;
         }
