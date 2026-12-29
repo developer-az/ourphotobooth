@@ -251,3 +251,47 @@ export function liftOut(picture: Picture, alpha: Float32Array) {
     }
   }
 }
+
+/**
+ * A small cut-out at the size of the full camera picture, in place: smooth along
+ * the edge, and the camera's own sharp pixels inside it.
+ */
+export function enlarge(small: Picture, full: Picture) {
+  const { width: sw, height: sh, data: from } = small;
+  const { width: w, height: h, data } = full;
+  const xs = lerpAxis(w, sw);
+  const ys = lerpAxis(h, sh);
+  for (let y = 0; y < h; y++) {
+    const top = ys.low[y] * sw;
+    const bottom = ys.high[y] * sw;
+    const ty = ys.part[y];
+    for (let x = 0; x < w; x++) {
+      const p = (top + xs.low[x]) * 4;
+      const q = (top + xs.high[x]) * 4;
+      const s = (bottom + xs.low[x]) * 4;
+      const t = (bottom + xs.high[x]) * 4;
+      const k = (y * w + x) * 4;
+      const ap = from[p + 3];
+      const aq = from[q + 3];
+      const as = from[s + 3];
+      const at = from[t + 3];
+      const sum = ap + aq + as + at;
+      if (sum === 0 || sum > 1012) {
+        data[k + 3] = sum === 0 ? 0 : 255;
+        continue;
+      }
+      const tx = xs.part[x];
+      // Weighted by alpha, so the colour of see-through pixels never shows.
+      const wp = (1 - tx) * (1 - ty) * ap;
+      const wq = tx * (1 - ty) * aq;
+      const ws = (1 - tx) * ty * as;
+      const wt = tx * ty * at;
+      const a = wp + wq + ws + wt;
+      data[k + 3] = a;
+      if (a < 0.5) continue;
+      const soft = Math.min(1, Math.max(0, (250 - a) / 46)) / a;
+      const keep = 1 - soft * a;
+      for (let c = 0; c < 3; c++) data[k + c] = data[k + c] * keep + (from[p + c] * wp + from[q + c] * wq + from[s + c] * ws + from[t + c] * wt) * soft;
+    }
+  }
+}

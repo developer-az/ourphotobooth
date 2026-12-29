@@ -67,7 +67,7 @@ function mix({ direction, colour, softness, ambient, brightness, wall }: RoomLig
   const slide = Math.min(0.09, (0.1 * wall) / Math.max(0.35, z / long));
   const mean = (colour[0] + colour[1] + colour[2]) / 3;
   return {
-    lamp: brightness * 0.48,
+    lamp: 0.2 + brightness * 0.28,
     tint: colour.map((c) => 1 + (c / mean - 1) * 0.9),
     lampX: x / long,
     lampY: y / long,
@@ -75,8 +75,8 @@ function mix({ direction, colour, softness, ambient, brightness, wall }: RoomLig
     model: 0.34 * (1 - softness * 0.55),
     bounce: 0.5 * near,
     wrap: 0.18 + 0.1 * softness,
-    contact: (0.75 - softness * 0.4) * near,
-    cast: (0.72 - softness * 0.42) * near,
+    contact: (0.95 - softness * 0.5) * near,
+    cast: (1 - softness * 0.55) * near,
     shiftX: (-x / long) * slide,
     shiftY: (-y / long) * slide,
     shade: ambient.colour.map((c) => c * ambient.amount),
@@ -189,7 +189,9 @@ function curves(reading: Reading, light: ReturnType<typeof mix>) {
   return [0, 1, 2].map((c) => {
     const table = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
-      let v = (Math.max(0, i - reading.black) / (255 - reading.black)) * reading.gain * reading.balance[c];
+      // Only the darkest tones come down. Skin of any shade keeps its brightness and colour.
+      const deep = Math.max(0, i - reading.black * Math.max(0, 1 - i / 78) ** 0.8);
+      let v = (deep / 255) * reading.gain * reading.balance[c];
       // Rolls off instead of clipping, so a white shirt keeps its folds.
       if (v > 0.8) v = 0.8 + 0.2 * (1 - Math.exp(-(v - 0.8) / 0.2));
       const lifted = v <= 0.25 ? ((16 * v - 12) * v + 4) * v : Math.sqrt(v);

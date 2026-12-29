@@ -1,5 +1,5 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
-import { liftOut, quickEdge } from "./cutout";
+import { enlarge, liftOut, quickEdge, shrinkPicture } from "./cutout";
 import type { Take } from "./develop.worker";
 import { readLight, stand, steady, type Reading, type Scene } from "./light";
 import { context, makeCanvas } from "./random";
@@ -10,6 +10,9 @@ const LOOK = 256;
 
 /** Live frames between two readings of the room's light. */
 const READ_EVERY = 5;
+
+/** A live frame that takes longer than this, in milliseconds, is lit at half size from then on. Photos never are. */
+const STRAINED = 45;
 
 /**
  * Turns camera frames into what the booth sees: cropped to one print cell,
@@ -26,13 +29,14 @@ export class Studio {
   private readonly frame: HTMLCanvasElement;
   /** The same frame at half size, where the live edge is worked out. */
   private readonly edge: HTMLCanvasElement;
-  private readonly person: HTMLCanvasElement;
-  private readonly inside: HTMLCanvasElement;
-  private readonly cut: HTMLCanvasElement;
   private readonly small: HTMLCanvasElement;
   private readonly clip: HTMLCanvasElement;
   private previous: Float32Array | null = null;
   private reading: Reading | null = null;
+  /** The visitor cut out of the last frame, at half size. */
+  private lifted: ImageData | null = null;
+  /** The wall at half size, once this device turns out to need an easier live view. */
+  private easy: Scene | null = null;
   private frames = 0;
   private timings: number[] = [];
   private stamp = 0;
@@ -49,9 +53,6 @@ export class Studio {
     this.shown = new ImageData(this.w, this.h);
     this.frame = makeCanvas(this.w, this.h);
     this.edge = makeCanvas(this.w / 2, this.h / 2);
-    this.person = makeCanvas(this.w / 2, this.h / 2);
-    this.inside = makeCanvas(this.w / 2, this.h / 2);
-    this.cut = makeCanvas(this.w, this.h);
     this.small = makeCanvas(LOOK, LOOK);
     this.clip = makeCanvas(this.w * moving, this.h * moving);
   }
@@ -71,7 +72,8 @@ export class Studio {
   render(video: HTMLVideoElement, segmenter: ImageSegmenter | null) {
     const { ctx, w, h } = this;
     const started = performance.now();
-    this.drawVideo(context(this.frame, { willReadFrequently: true }), video, w, h);
+    const fctx = context(this.frame, { willReadFrequently: true });
+    this.drawVideo(fctx, video, w, h);
     if (!segmenter || !this.scene) {
       this.coverage = null;
       this.previous = null;
@@ -86,34 +88,25 @@ export class Studio {
     const alpha = quickEdge(mask, LOOK, picture);
     if (!this.reading || this.frames++ % READ_EVERY === 0) this.reading = steady(this.reading, readLight(picture, alpha));
     liftOut(picture, alpha);
-    this.coverage = stand(this.sharpen(picture, alpha), this.scene, this.reading, this.shown.data);
-    ctx.putImageData(this.shown, 0, 0);
+    this.lifted = picture;
+    if (this.easy) {
+      const quick = new ImageData(ew, eh);
+      this.coverage = stand(picture, this.easy, this.reading, quick.data);
+      ectx.putImageData(quick, 0, 0);
+      ctx.drawImage(this.edge, 0, 0, w, h);
+    } else this.finishView();
     this.timings.push(performance.now() - started);
     if (this.timings.length > 16) this.timings.shift();
+    if (!this.easy && this.pace > STRAINED) this.easy = { ...shrinkPicture(this.scene, ew, eh), light: this.scene.light };
   }
 
-  /**
-   * The live edge is worked out at half size, which a phone can keep up with.
-   * This is that cut-out at full size, with the full camera picture in
-   * everything inside the edge.
-   */
-  private sharpen(lifted: ImageData, alpha: Float32Array) {
-    const { w, h } = this;
-    context(this.person).putImageData(lifted, 0, 0);
-    const inside = context(this.inside);
-    const core = new ImageData(lifted.width, lifted.height);
-    for (let i = 0; i < alpha.length; i++) core.data[i * 4 + 3] = (alpha[i] - 0.8) * 1275;
-    inside.putImageData(core, 0, 0);
-    const ctx = context(this.cut, { willReadFrequently: true });
-    // Smooth scaling of the edge, sharp picture inside it.
-    ctx.globalCompositeOperation = "copy";
-    ctx.drawImage(this.inside, 0, 0, w, h);
-    ctx.globalCompositeOperation = "source-in";
-    ctx.drawImage(this.frame, 0, 0);
-    ctx.globalCompositeOperation = "destination-over";
-    ctx.drawImage(this.person, 0, 0, w, h);
-    ctx.globalCompositeOperation = "source-over";
-    return ctx.getImageData(0, 0, w, h);
+  /** The picture on screen at full size: smooth along the edge, and the camera's own sharp pixels inside it. */
+  private finishView() {
+    if (!this.lifted || !this.scene || !this.reading) return;
+    const full = context(this.frame).getImageData(0, 0, this.w, this.h);
+    enlarge(this.lifted, full);
+    this.coverage = stand(full, this.scene, this.reading, this.shown.data);
+    this.ctx.putImageData(this.shown, 0, 0);
   }
 
   /** Where the live model sees the visitor. */
@@ -139,15 +132,20 @@ export class Studio {
     return mask;
   }
 
+  /** Milliseconds a live frame takes, or 0 before that is known. */
+  private get pace() {
+    if (this.timings.length < 12) return 0;
+    return this.timings.slice(-9).sort((a, b) => a - b)[4];
+  }
+
   /** True once the cut-out has proved too slow for a live view on this device. */
   get tooSlow() {
-    if (this.timings.length < 12) return false;
-    const recent = this.timings.slice(-9).sort((a, b) => a - b);
-    return recent[4] > 240;
+    return this.pace > 240;
   }
 
   /** The picture on screen right now, at full print resolution. */
   still() {
+    if (this.easy && this.previous) this.finishView();
     return this.ctx.getImageData(0, 0, this.w, this.h);
   }
 
@@ -182,7 +180,7 @@ export class Studio {
   }
 
   dispose() {
-    for (const canvas of [this.frame, this.edge, this.person, this.inside, this.cut, this.small, this.clip]) canvas.width = canvas.height = 0;
+    for (const canvas of [this.frame, this.edge, this.small, this.clip]) canvas.width = canvas.height = 0;
     this.previous = null;
   }
 }
