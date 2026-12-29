@@ -90,7 +90,13 @@ export class Darkroom {
     if (!this.worker) {
       const job = order !== "warm" && !("scene" in order);
       if (!job && !this.shooting) return;
-      this.worker = new Worker(new URL("./develop.worker.ts", import.meta.url));
+      try {
+        this.worker = new Worker(new URL("./develop.worker.ts", import.meta.url));
+      } catch {
+        this.broken = true;
+        if (job) this.settle(order.id, null);
+        return;
+      }
       this.worker.onmessage = ({ data }: MessageEvent<DevelopReply>) => {
         if ("problem" in data) {
           if (data.problem === "model") this.quick = true;

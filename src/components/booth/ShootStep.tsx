@@ -182,9 +182,10 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
       const { picture: still, flipped } = studio.still();
       const shot: Shot = { id, still, flipped, thumb: shrink(still, Math.round(cellW / 2)), person: studio.whereabouts() };
       const reading = studio.light();
+      const take = reading && studio.take(false);
       darkroom.keep(id, motion.slice(1 - MOTION_KEEP), reading);
       taken.current = [...taken.current, shot];
-      if (reading) pending.push(develop(id, studio.take(false), reading).catch(() => {}));
+      if (reading && take) pending.push(develop(id, take, reading).catch(() => {}));
       shutter();
       onShots(taken.current);
       setReview(shot.still);
