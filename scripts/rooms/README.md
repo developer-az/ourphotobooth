@@ -14,6 +14,8 @@ Final sizes: booth 2560 at 512 samples, sphere 6144 at 288. `web.sh` and the vie
 
 `ROOM_ASSETS` holds the downloads (`acg/NAME`, `ph/NAME`), `ROOM_PEOPLE` the avatars. None of them are in this repository.
 
+Save [Gothic A1 Regular v18](https://fonts.gstatic.com/s/gothica1/v18/CSR94z5ZnPydRjlCCwl6bM0oQNM.ttf) as `$ROOM_ASSETS/GothicA1-Regular.ttf` for the signs, display and buttons (SIL OFL 1.1, see `public/licenses.txt`).
+
 ## Sources
 
 - ambientCG, CC0: Fingerprints007, Smear002, Scratches005, SurfaceImperfections003, Concrete036, WoodFloor051, PaintedPlaster017, Paper001, Fabric030, Fabric066

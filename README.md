@@ -100,7 +100,7 @@ The full licence texts are in `public/licenses.txt`, linked from the entrance pa
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF encoding | MIT |
 | [ambientCG](https://ambientcg.com) surfaces and [Poly Haven](https://polyhaven.com) props, listed in `scripts/rooms/README.md` | Materials and a few objects inside the 3D booths. Only rendered pictures ship | CC0 |
 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars | Test visitors while building the booths. Nothing of them ships | MIT |
-| Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site | SIL OFL 1.1 |
+| Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site. Gothic A1 Regular also supplies the lettering rendered into the booths. | SIL OFL 1.1 |
 
 **Keep `@mediapipe/tasks-vision` pinned to 0.10.35.** From version 1.0.0 the package reports usage metrics to Google. The version used here has no such code. As a second guard, `next.config.ts` sends a Content Security Policy that limits connections, images, media and forms to this site.
 

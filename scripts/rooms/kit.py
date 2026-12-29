@@ -13,7 +13,7 @@ EYE = 1.5
 ASSETS = os.environ.get("ROOM_ASSETS", "")
 # Set while measuring light: lamps then show their full strength.
 METER = False
-FONT = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
+FONT = os.path.join(ASSETS, "GothicA1-Regular.ttf")
 
 
 def fresh():
