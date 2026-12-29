@@ -101,38 +101,41 @@ function roomFromBorder(alpha: Float32Array, w: number, h: number) {
 }
 
 /**
- * Clears scraps that float on their own: tiny ones, and larger ones the live
- * mask never saw, like leaves in front of the lens. A hand reaching in from the
- * side stays, because it has the colour of skin.
+ * Clears what the model takes for a visitor and is not: scraps that float on
+ * their own, like leaves in front of the lens, and slivers of furniture that
+ * stick to an arm. Both are places where the live mask never saw anyone. A hand
+ * it missed stays, because it has the colour of skin, and so does a wide hat.
  */
-function dropCrumbs(alpha: Float32Array, live: Float32Array, { data, width: w, height: h }: Picture) {
-  const seen = new Uint8Array(w * h);
+function dropScraps(alpha: Float32Array, live: Float32Array, { data, width: w, height: h }: Picture) {
+  const near = resize(boxMean(live, ROUGH, ROUGH, 3), ROUGH, ROUGH, w, h);
   const piece = new Int32Array(w * h);
-  for (let start = 0; start < alpha.length; start++) {
-    if (seen[start] || alpha[start] < 0.06) continue;
-    let count = 0;
-    piece[count++] = start;
-    seen[start] = 1;
-    for (let at = 0; at < count; at++) {
-      const i = piece[at];
-      const x = i % w;
-      for (const next of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-        if (next < 0 || next >= alpha.length || seen[next] || alpha[next] < 0.06) continue;
-        seen[next] = 1;
-        piece[count++] = next;
+  /** Goes through the connected pieces of `part` and clears those that `judge` turns down. */
+  const sweep = (part: Uint8Array, judge: (size: number, known: number, skin: number) => boolean) => {
+    for (let start = 0; start < part.length; start++) {
+      if (!part[start]) continue;
+      let count = 0;
+      let known = 0;
+      let skin = 0;
+      piece[count++] = start;
+      part[start] = 0;
+      for (let at = 0; at < count; at++) {
+        const i = piece[at];
+        const x = i % w;
+        for (const next of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          if (next < 0 || next >= part.length || !part[next]) continue;
+          part[next] = 0;
+          piece[count++] = next;
+        }
+        if (near[i] > 0.3) known++;
+        const r = data[i * 4];
+        const g = data[i * 4 + 1];
+        if (r > 45 && r - g > r * 0.13 && g > data[i * 4 + 2] * 0.9) skin++;
       }
+      if (judge(count / part.length, known / count, skin / count)) for (let at = 0; at < count; at++) alpha[piece[at]] = 0;
     }
-    let known = 0;
-    let skin = 0;
-    for (let at = 0; at < count; at += 5) {
-      const i = piece[at];
-      if (live[Math.floor((Math.floor(i / w) * ROUGH) / h) * ROUGH + Math.floor(((i % w) * ROUGH) / w)] > 0.3) known += 5;
-      const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
-      if (r > 45 && r - g > r * 0.13 && g > b * 0.9) skin += 5;
-    }
-    const stray = known < count * 0.05 && skin < count * 0.4 && count < alpha.length * 0.12;
-    if (stray || count < alpha.length * 0.004) for (let at = 0; at < count; at++) alpha[piece[at]] = 0;
-  }
+  };
+  sweep(Uint8Array.from(alpha, (v, i) => (v >= 0.06 && near[i] < 0.12 ? 1 : 0)), (size, _, skin) => size < 0.015 && skin < 0.4);
+  sweep(Uint8Array.from(alpha, (v) => (v >= 0.06 ? 1 : 0)), (size, known, skin) => size < 0.004 || (size < 0.12 && known < 0.05 && skin < 0.4));
 }
 
 /**
@@ -213,7 +216,7 @@ async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, 
       }
     }
   }
-  dropCrumbs(alpha, live, full);
+  dropScraps(alpha, live, full);
   return alpha;
 }
 
@@ -232,7 +235,9 @@ function calm(alpha: Float32Array, { data, width: w, height: h }: Picture, roll:
     const near = boxMean(change, w, h, 2);
     for (let i = 0; i < alpha.length; i++) {
       const still = 1 - near[i] / 36;
-      if (still > 0) alpha[i] += (before.alpha[i] - alpha[i]) * 0.6 * still;
+      const jump = before.alpha[i] - alpha[i];
+      // A white sleeve passing a white door changes no colour, but the edge did move. Then the new one counts.
+      if (still > 0) alpha[i] += jump * 0.6 * still * Math.max(0, 1 - Math.abs(jump) * 2.5);
     }
   }
   last = { roll, width: w, data: data.slice(), alpha: alpha.slice() };
