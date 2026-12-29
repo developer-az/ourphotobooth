@@ -176,7 +176,19 @@ export default function Visit() {
           }} onNext={enterBooth} />
         )}
         {step === "shoot" && (
-          <ShootStep darkroom={darkroom} booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")} />
+          <ShootStep key={boothId} darkroom={darkroom} booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")}
+            onOwn={() => setQuestion({
+              title: "Show your own room?",
+              body: `Your photos and GIF will show the room behind you.${atRisk ? ` Switching deletes your ${cuts} from this booth.` : ""}`,
+              yes: atRisk ? "Delete cuts and switch" : "Show my room", no: "Stay here",
+              onYes: () => {
+                setShots([]);
+                setPicks([]);
+                setBoothId("own");
+                setTakenIn({ booth: "own", layout: layoutId });
+                setDesign((old) => ({ ...old, finish: boothById("own").finish }));
+              },
+            })} />
         )}
         {step === "pick" && (
           <PickStep layout={layout} finish={design.finish} shots={shots} picks={picks} onPicks={setPicks} date={date}

@@ -7,8 +7,8 @@ import { CAMERA_HELP, facesVisitor, openCamera, problemFrom, stopCamera, type Ca
 import type { Darkroom } from "@/lib/darkroom";
 import type { Take } from "@/lib/develop.worker";
 import type { Layout } from "@/lib/layouts";
-import { loadRoom } from "@/lib/rooms";
-import { loadSegmenter } from "@/lib/segmenter";
+import { roomFile } from "@/lib/rooms";
+import { loadSegmenter, releaseSegmenter } from "@/lib/segmenter";
 import type { Reading } from "@/lib/light";
 import { movingScale, shrink, type Shot } from "@/lib/shots";
 import { shutter, tick, unlockSound } from "@/lib/sound";
@@ -16,9 +16,8 @@ import { Studio } from "@/lib/studio";
 import ShotThumb from "./ShotThumb";
 import styles from "./ShootStep.module.css";
 
-type Cutout = "none" | "loading" | "on" | "failed" | "slow" | "skipped";
+type Cutout = "none" | "loading" | "on" | "failed";
 
-const LOAD_LIMIT = 25_000;
 /** How long the fresh photo stays on the monitor. */
 const REVIEW = 900;
 /** How long the last cuts may take to develop before the visit goes on without them. */
@@ -27,7 +26,7 @@ const MOTION_EVERY = 110;
 const MOTION_KEEP = 10;
 const TIMERS = [3, 5, 8];
 
-export default function ShootStep({ darkroom, booth, layout, shots, onShots, onDone, onBack }: {
+export default function ShootStep({ darkroom, booth, layout, shots, onShots, onDone, onBack, onOwn }: {
   darkroom: Darkroom;
   booth: BoothId;
   layout: Layout;
@@ -36,12 +35,15 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
   onShots: (shots: Shot[]) => void;
   onDone: (shots: Shot[]) => void;
   onBack: () => void;
+  onOwn: () => void;
 }) {
   const [camera, setCamera] = useState<"opening" | "live" | CameraProblem>("opening");
   const [attempt, setAttempt] = useState(0);
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [cutout, setCutout] = useState<Cutout>(booth === "own" ? "none" : "loading");
+  const [downloaded, setDownloaded] = useState(0);
+  const [retry, setRetry] = useState(0);
   const [seconds, setSeconds] = useState(5);
   const [running, setRunning] = useState(false);
   const [count, setCount] = useState<number | null>(null);
@@ -54,12 +56,10 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
 
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const segmenter = useRef<ImageSegmenter | null>(null);
   const taken = useRef<Shot[]>(shots);
   const roll = useRef({ on: false, deadline: 0, holdUntil: 0, second: -1, wait: 5000 });
   const live = useRef(false);
   const mirrored = useRef(true);
-  const backing = useRef(cutout);
   const wrapUp = useRef<(pause: number) => void>(() => {});
   const desk = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -109,34 +109,6 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
     };
   }, [attempt, deviceId]);
 
-  // Cut-out model.
-  useEffect(() => {
-    if (booth === "own") return;
-    let live = true;
-    const settle = (state: Cutout) => {
-      if (live) setCutout((now) => (now === "loading" ? state : now));
-    };
-    const limit = setTimeout(() => settle("failed"), LOAD_LIMIT);
-    Promise.all([loadSegmenter(), loadRoom(booth)])
-      .then(([ready]) => {
-        if (!live) return;
-        clearTimeout(limit);
-        segmenter.current = ready;
-        settle("on");
-      })
-      .catch(() => settle("failed"));
-    return () => {
-      live = false;
-      clearTimeout(limit);
-      segmenter.current = null;
-    };
-  }, [booth]);
-
-  useEffect(() => {
-    backing.current = cutout;
-    if (cutout === "on") darkroom.warm();
-  }, [cutout, darkroom]);
-
   const needed = layout.shots;
   const { w: cellW, h: cellH } = layout.cells[0];
   const moving = movingScale(layout);
@@ -145,7 +117,10 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
   useEffect(() => {
     const view = video.current!;
     const run = roll.current;
-    const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, moving);
+    const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, moving, booth === "own");
+    let cutting: ImageSegmenter | null = null;
+    let ready = booth === "own";
+    let nextRender = 0;
     let frame = 0;
     let lastTime = -1;
     let nextMotion = 0;
@@ -154,10 +129,27 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
     let reviewing = false;
     let ending: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
-    // A room that does not load is reported by the cut-out above.
-    darkroom.open(booth, cellW, cellH, moving).then((room) => {
-      if (room && !closed) studio.hang(room.full, room.half);
-    }, () => {});
+    const fail = () => {
+      if (closed) return;
+      cancelAnimationFrame(frame);
+      run.on = false;
+      cutting = null;
+      motion = [];
+      setCount(null);
+      setRunning(false);
+      setReview(null);
+      setCutout("failed");
+    };
+    const room = darkroom.open(booth, cellW, cellH, moving);
+    if (booth !== "own") {
+      Promise.all([room, loadSegmenter((kb) => {
+        if (!closed) setDownloaded(kb);
+      })]).then(([scene, model]) => {
+        if (closed || !scene) return;
+        studio.hang(scene.full, scene.half);
+        cutting = model;
+      }).catch(fail);
+    }
     const pending: Promise<void>[] = [];
 
     /** Swaps a cut for the same frame with its finer edge, once that is ready. */
@@ -189,9 +181,9 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
       const id = taken.current.reduce((max, shot) => Math.max(max, shot.id), 0) + 1;
       const { picture: still, flipped } = studio.still();
       const shot: Shot = { id, still, flipped, thumb: shrink(still, Math.round(cellW / 2)), person: studio.whereabouts() };
-      taken.current = [...taken.current, shot];
       const reading = studio.light();
       darkroom.keep(id, motion.slice(1 - MOTION_KEEP), reading);
+      taken.current = [...taken.current, shot];
       if (reading) pending.push(develop(id, studio.take(false), reading).catch(() => {}));
       shutter();
       onShots(taken.current);
@@ -218,29 +210,34 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
         motion = [];
         return;
       }
-      if (view.readyState >= 2 && view.videoWidth && view.currentTime !== lastTime) {
+      if (booth !== "own" && !cutting) return;
+      if (now >= nextRender && view.readyState >= 2 && view.videoWidth && view.currentTime !== lastTime) {
         lastTime = view.currentTime;
-        const cutting = backing.current === "on" ? segmenter.current : null;
         try {
           studio.mirrored = mirrored.current;
           studio.render(view, cutting);
-          if (cutting && studio.tooSlow) setCutout("slow");
+          nextRender = now + studio.interval;
+          if (now >= nextMotion) {
+            nextMotion = now + MOTION_EVERY;
+            motion.push(studio.take(true));
+            if (motion.length > MOTION_KEEP) motion.shift();
+          }
+          if (!ready) {
+            ready = true;
+            setCutout("on");
+            darkroom.warm();
+          }
         } catch {
-          setCutout("failed");
-          return;
+          return fail();
         }
         setEmpty(studio.coverage !== null && studio.coverage < 0.015);
-        // Always rolling, also behind the photo on review, so a cut taken early moves too.
-        if (now >= nextMotion) {
-          nextMotion = now + MOTION_EVERY;
-          motion.push(studio.take(true));
-          if (motion.length > MOTION_KEEP) motion.shift();
-        }
       }
       if (!run.on || lastTime < 0 || now < run.holdUntil) return;
       const left = run.deadline - now;
       const second = Math.ceil(left / 1000);
-      if (left <= 0) snap(now);
+      if (left <= 0) {
+        try { snap(now); } catch { fail(); }
+      }
       else if (second !== run.second) {
         run.second = second;
         setCount(second);
@@ -265,12 +262,12 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
       studio.dispose();
       darkroom.shut();
     };
-  }, [darkroom, booth, cellW, cellH, moving, needed, onShots, onDone]);
+  }, [darkroom, booth, cellW, cellH, moving, needed, onShots, onDone, retry]);
 
   const start = () => {
     unlockSound();
     const run = roll.current;
-    if (taken.current.length >= needed) return;
+    if (taken.current.length >= needed || (booth !== "own" && cutout !== "on")) return;
     run.wait = seconds * 1000;
     run.deadline = performance.now() + run.wait + 400;
     run.holdUntil = 0;
@@ -306,10 +303,8 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
   const info = boothById(booth);
   const notice =
     developing ? "Developing your cuts." :
-    cutout === "loading" ? `Hanging the ${info.name.toLowerCase()} backdrop. This can take a few seconds the first time.`
-    : cutout === "failed" ? "The backdrop could not load on this device, so your photos show your own room."
-    : cutout === "slow" ? "The backdrop is too heavy for this device, so your photos show your own room."
-    : cutout === "skipped" ? "Shooting without the backdrop. Your photos show your own room."
+    cutout === "loading" ? `Preparing ${info.name}${downloaded ? ` · ${(downloaded / 1024).toFixed(1)} MB loaded` : "…"}`
+    : cutout === "failed" ? `Backdrop unavailable. Shooting paused.${shots.length ? ` Saved ${cuts}.` : ""}`
     : full ? "All your cuts are taken."
     : empty && camera === "live" ? "Nobody in the picture yet. Step in front of the camera."
     : "";
@@ -330,6 +325,9 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
             <canvas ref={canvas} className={styles.view} role="img"
               aria-label={`${mirror ? "Mirrored live view" : "Live view"} of your picture. Tone and frame come later.`} />
             <video ref={video} className={styles.source} playsInline muted aria-hidden="true" tabIndex={-1} />
+            {booth !== "own" && cutout !== "on" && (
+              <div className={styles.review} style={{ background: `center / cover url(${roomFile(booth, "wall")})` }} />
+            )}
             {review && <div className={styles.review}><ShotThumb image={review} /></div>}
             {camera === "opening" && !developing && <p className={styles.cover}>Turning on the camera. Choose Allow if your browser asks.</p>}
             {problem && (
@@ -360,6 +358,18 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
             </button>
             <button type="button" className={`ruled ${styles.onDark}`} onClick={stop} disabled={developing}>Stop</button>
           </div>
+        ) : cutout === "failed" && !problem ? (
+          <div className={styles.row}>
+            <button type="button" className={`ruled ${styles.onDark}`} onClick={onBack}>Back</button>
+            <button type="button" className={`slab ${styles.start}`} onClick={() => {
+              releaseSegmenter();
+              setDownloaded(0);
+              setCutout(booth === "own" ? "none" : "loading");
+              setRetry((n) => n + 1);
+            }}>Try again</button>
+            {booth !== "own" && <button type="button" className={`ruled ${styles.onDark}`} onClick={onOwn}>Use my own room instead</button>}
+            {enough && <button type="button" className={`ruled ${styles.onDark}`} onClick={() => wrapUp.current(0)}>Pick from these {shots.length}</button>}
+          </div>
         ) : (
           <div className={styles.row}>
             <button type="button" className={`ruled ${styles.onDark}`} onClick={onBack}>Back</button>
@@ -386,14 +396,8 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
                 </select>
               </label>
             )}
-            {cutout === "loading" && camera === "live" && !full && (
-              <button type="button" className={`ruled ${styles.onDark}`} onClick={() => {
-                title.current?.focus({ preventScroll: true });
-                setCutout("skipped");
-              }}>Shoot without it</button>
-            )}
             {!full && (
-              <button type="button" data-main className={`slab ${styles.start}`} disabled={camera !== "live" || cutout === "loading"} onClick={start}>
+              <button type="button" data-main className={`slab ${styles.start}`} disabled={camera !== "live" || cutout === "loading" || cutout === "failed"} onClick={start}>
                 {shots.length ? `Take ${needed - shots.length} more` : `Start, ${needed} cuts`}
               </button>
             )}

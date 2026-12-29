@@ -49,12 +49,14 @@ export class Darkroom {
   private busy = false;
   private visits = 0;
   private shooting = false;
+  private ownRoom = false;
 
   /** Fetches the booth and cuts its background to size, for photos and for moving frames. Null for the visitor's own room. */
   async open(booth: BoothId, w: number, h: number, moving: number) {
     this.shooting = true;
     this.plan = null;
     const visit = ++this.visits;
+    this.ownRoom = booth === "own";
     if (booth === "own") return null;
     const room = await loadRoom(booth);
     if (visit !== this.visits) return null;
@@ -135,8 +137,8 @@ export class Darkroom {
 
   /** Keeps the moments before a cut. Without a reading there was no cut-out, and they are done as they are. */
   keep(id: number, takes: Take[], reading: Reading | null) {
-    const usable = reading ? takes.filter((take) => take.rough) : takes;
-    this.rolls.set(id, { reading, frames: usable.map((take) => ({ ...take, done: !reading })) });
+    if (!this.ownRoom && (!reading || takes.some((take) => !take.rough))) throw new Error("Missing live matte");
+    this.rolls.set(id, { reading, frames: takes.map((take) => ({ ...take, done: this.ownRoom })) });
   }
 
   /** Lets go of every cut that is not in the list. */
@@ -179,7 +181,8 @@ export class Darkroom {
       const frame = this.chosen(roll).findLast((item) => !item.done)!;
       const { reading } = roll;
       const pair = (await this.develop(`roll ${id}`, frame, reading!, this.plan.quick)) ?? this.byHand(frame, reading!);
-      Object.assign(frame, { ...pair, rough: null, done: true });
+      if (pair) Object.assign(frame, { ...pair, rough: null, done: true });
+      else roll.frames.splice(roll.frames.indexOf(frame), 1);
       for (const look of this.watching) look();
     }
     this.busy = false;
@@ -187,9 +190,9 @@ export class Darkroom {
   }
 
   /** Without a worker, the page itself develops a frame with the live edge. */
-  private byHand({ picture, rough, head }: Take, reading: Reading): Pair {
+  private byHand({ picture, rough, head }: Take, reading: Reading): Pair | null {
     const scene = this.scenes.find((item) => item.width === picture.width && item.height === picture.height);
-    if (!scene || !rough) return { picture };
+    if (!scene || !rough) return null;
     const alpha = quickEdge(rough, Math.sqrt(rough.length), picture, 255);
     liftOut(picture, alpha);
     return standBoth(picture, scene, reading, head);

@@ -57,7 +57,7 @@ export class Studio {
   mirrored = true;
 
   /** `moving` is the size of a frame of the moving print, as a share of the cell. */
-  constructor(canvas: HTMLCanvasElement, cell: { w: number; h: number }, moving: number) {
+  constructor(canvas: HTMLCanvasElement, cell: { w: number; h: number }, moving: number, private readonly ownRoom: boolean) {
     this.w = canvas.width = Math.round(cell.w);
     this.h = canvas.height = Math.round(cell.h);
     this.ctx = context(canvas);
@@ -68,7 +68,7 @@ export class Studio {
     this.clip = makeCanvas(this.w * moving, this.h * moving);
   }
 
-  /** Puts the room behind the visitor. Until then the camera's own picture shows. */
+  /** Puts the room behind the visitor. */
   hang(scene: Backdrop, half: Backdrop) {
     this.scene = scene;
     this.half = half;
@@ -97,6 +97,8 @@ export class Studio {
   }
 
   render(video: HTMLVideoElement, segmenter: ImageSegmenter | null) {
+    this.coverage = null;
+    if (!this.ownRoom && (!segmenter || !this.scene || !this.half)) throw new Error("Backdrop not ready");
     const { ctx, w, h } = this;
     const started = performance.now();
     const fctx = context(this.frame, { willReadFrequently: true });
@@ -154,6 +156,7 @@ export class Studio {
     });
     if (!found) throw new Error("No mask was returned");
     const mask: Float32Array = found;
+    if (mask.length !== LOOK * LOOK || !mask.every(Number.isFinite)) throw new Error("Invalid person mask");
 
     // Steady the edge between frames, but follow real movement at once.
     const prev = this.previous;
@@ -168,13 +171,20 @@ export class Studio {
     return this.timings.slice(-9).sort((a, b) => a - b)[4];
   }
 
-  /** True once the cut-out has proved too slow for a live view on this device. */
-  get tooSlow() {
-    return this.pace > 240;
+  /** Leave time for input between expensive frames, even after switching to half resolution. */
+  get interval() {
+    return this.easy ? Math.max(100, this.pace * 1.25) : 0;
+  }
+
+  private checkFrame() {
+    if (!this.ownRoom && (this.coverage === null || !this.previous || !this.lifted || !this.scene || !this.reading)) {
+      throw new Error("No masked frame");
+    }
   }
 
   /** The picture on screen right now, at full print resolution, and the same moment with the visitor turned around. */
   still(): Pair {
+    this.checkFrame();
     const { lifted, scene, reading, w, h } = this;
     if (!this.previous || !lifted || !scene || !reading) return { picture: this.ctx.getImageData(0, 0, w, h) };
     const cut = context(this.frame).getImageData(0, 0, w, h);
@@ -191,6 +201,7 @@ export class Studio {
 
   /** The plain camera frame behind the picture on screen, and the live mask of it. */
   take(moving: boolean): Take {
+    this.checkFrame();
     let from = this.frame;
     if (moving) {
       const ctx = context(this.clip, { willReadFrequently: true });
