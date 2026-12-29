@@ -44,9 +44,15 @@ const model = () => {
   // The still and GIF workers can have separate lifetimes. Reuse the bytes across both and later visits.
   session ??= (async () => {
     const url = new URL("/matte/modnet.onnx?v=25f165da9bfd", self.location.origin);
+    const cache = await self.caches?.open("booth-models").catch(() => undefined);
+    const saved = await cache?.match(url).catch(() => undefined);
+    if (saved) return InferenceSession.create(await saved.arrayBuffer(), { executionProviders: ["wasm"] });
     const response = await fetch(url, { cache: "force-cache" });
     if (!response.ok) throw new Error("Fine matte unavailable");
-    return InferenceSession.create(await response.arrayBuffer(), { executionProviders: ["wasm"] });
+    const bytes = await response.arrayBuffer();
+    const net = await InferenceSession.create(bytes, { executionProviders: ["wasm"] });
+    await cache?.put(url, new Response(bytes)).catch(() => {});
+    return net;
   })();
   return session;
 };
