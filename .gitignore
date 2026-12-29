@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# MediaPipe runtime, copied from node_modules before dev and build
+/public/mediapipe/wasm/

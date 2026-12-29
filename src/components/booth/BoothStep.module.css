@@ -1,0 +1,196 @@
+.page {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.inside {
+  position: relative;
+  background: var(--mist);
+  overflow: hidden;
+  min-height: 640px;
+}
+
+.room {
+  position: absolute;
+  left: 0;
+  top: 15%;
+  width: 100%;
+  height: 74%;
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(200px, 40%) 1fr;
+  grid-template-rows: 1fr auto;
+  column-gap: 40px;
+  align-items: center;
+  padding: 36px 48px 32px;
+}
+
+.sample {
+  justify-self: center;
+  width: 100%;
+  max-width: 290px;
+}
+
+.print {
+  width: 100%;
+  transform: rotate(-3.5deg);
+  box-shadow: 0 0 18px rgba(28, 34, 42, 0.34);
+}
+
+.title {
+  display: flex;
+  gap: 0.3em;
+  font-weight: 200;
+  font-size: clamp(28px, 2.7vw, 42px);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  word-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.description {
+  margin-top: 18px;
+  max-width: 17em;
+  font-family: var(--font-hand), cursive;
+  font-size: 25px;
+  line-height: 1.25;
+  color: #3f4751;
+}
+
+.choose {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  position: relative;
+}
+
+.doors {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  border: 0;
+  min-width: 0;
+}
+
+.door {
+  position: relative;
+  cursor: pointer;
+  text-align: center;
+}
+
+.door input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.swatch {
+  width: 100%;
+  height: 76px;
+}
+
+.doorName {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 0 5px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--soft-ink);
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+
+.door input:checked ~ .doorName {
+  color: var(--ink);
+  font-weight: 600;
+  border-color: var(--ink);
+}
+
+.door input:focus-visible ~ .swatch {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.go {
+  flex: none;
+  margin-bottom: 4px;
+}
+
+@media (max-width: 1100px) and (min-width: 901px) {
+  .choose {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 40dvh 1fr;
+  }
+
+  .inside {
+    min-height: 0;
+  }
+
+  .room {
+    top: 13%;
+    height: 87%;
+  }
+
+  .card {
+    grid-template-columns: 38% 1fr;
+    column-gap: 20px;
+    padding: 0 18px calc(14px + env(safe-area-inset-bottom));
+    align-items: start;
+    overflow: visible;
+  }
+
+  .card > svg {
+    display: none;
+  }
+
+  .sample {
+    margin-top: -64px;
+    position: relative;
+  }
+
+  .words {
+    padding-top: 18px;
+  }
+
+  .title {
+    font-size: 24px;
+  }
+
+  .description {
+    margin-top: 8px;
+    font-size: 19px;
+    line-height: 1.15;
+  }
+
+  .choose {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    align-self: end;
+  }
+
+  .swatch {
+    height: 58px;
+  }
+
+  .doorName {
+    font-size: 12px;
+  }
+}

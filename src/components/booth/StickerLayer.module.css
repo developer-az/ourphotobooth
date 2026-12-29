@@ -1,0 +1,57 @@
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+.sticker {
+  position: absolute;
+}
+
+.sticker[data-on] {
+  z-index: 1;
+  outline: 1.5px dashed var(--ink);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+
+.body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.body:active {
+  cursor: grabbing;
+}
+
+.handle {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  touch-action: none;
+}
+
+/* A larger area for thumbs than for eyes. */
+.handle::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.remove {
+  left: -18px;
+  top: -18px;
+}
+
+.size {
+  right: -18px;
+  bottom: -18px;
+  cursor: nwse-resize;
+}

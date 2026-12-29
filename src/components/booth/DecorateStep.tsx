@@ -1,0 +1,162 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { applyFilter, FILTERS } from "@/lib/filters";
+import { FINISHES } from "@/lib/finishes";
+import { isStrip, type Layout } from "@/lib/layouts";
+import type { Design } from "@/lib/print";
+import { context, makeCanvas } from "@/lib/random";
+import { developed, toCanvas, type Shot } from "@/lib/shots";
+import { STICKERS, type PlacedSticker } from "@/lib/stickers";
+import PrintCanvas from "./PrintCanvas";
+import ShotThumb from "./ShotThumb";
+import StickerArt from "./StickerArt";
+import StickerLayer from "./StickerLayer";
+import styles from "./DecorateStep.module.css";
+
+const TOOLS = [
+  { id: "tone", name: "Tone", korean: "보정" },
+  { id: "frame", name: "Frame", korean: "프레임" },
+  { id: "stickers", name: "Stickers", korean: "스티커" },
+  { id: "words", name: "Words", korean: "글씨" },
+] as const;
+type ToolId = (typeof TOOLS)[number]["id"];
+
+function shrink(image: ImageData, width: number) {
+  const source = toCanvas(image);
+  const small = makeCanvas(width, (width * image.height) / image.width);
+  const ctx = context(small);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, small.width, small.height);
+  return ctx.getImageData(0, 0, small.width, small.height);
+}
+
+export default function DecorateStep({ layout, shots, design, onDesign, date, onBack, onNext }: {
+  layout: Layout;
+  shots: Shot[];
+  design: Design;
+  onDesign: (design: Design) => void;
+  date: Date;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const [tool, setTool] = useState<ToolId>("tone");
+  const [selected, setSelected] = useState<number | null>(null);
+  const nextKey = useRef(design.stickers.reduce((max, sticker) => Math.max(max, sticker.key), 0) + 1);
+  const { filter } = design;
+  const ids = shots.map((shot) => shot.id).join();
+  // `ids` stands in for the array, which is rebuilt on every render of the visit.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const photos = useMemo(() => shots.map((shot) => developed(shot.still, filter)), [ids, filter]);
+  const samples = useMemo(() => {
+    const small = shrink(shots[0].still, 150);
+    return FILTERS.map((item) => ({ ...item, image: applyFilter(small, item.id) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
+
+  const set = (change: Partial<Design>) => onDesign({ ...design, ...change });
+
+  const addSticker = (id: string, size: number) => {
+    const key = nextKey.current++;
+    const small = isStrip(layout);
+    // Fan new stickers out so they do not land on top of each other.
+    const n = design.stickers.length;
+    const sticker: PlacedSticker = {
+      key, id, size: small ? size * 0.7 : size, turn: 0,
+      x: layout.width * (0.5 + 0.16 * Math.cos(n * 2.4)),
+      y: layout.height * (0.42 + 0.09 * Math.sin(n * 2.4)),
+    };
+    set({ stickers: [...design.stickers, sticker] });
+    setSelected(key);
+  };
+
+  return (
+    <div className={styles.page}>
+      <h1 tabIndex={-1} className="visuallyHidden">Decorate your print</h1>
+      <section className={styles.table} onPointerDown={() => setSelected(null)}>
+        <div className={styles.print} style={{ "--ratio": layout.width / layout.height } as React.CSSProperties}>
+          <PrintCanvas layout={layout} design={design} photos={photos} date={date} label="Your print" />
+          <StickerLayer layout={layout} stickers={design.stickers} selected={selected} onSelect={setSelected}
+            onChange={(sticker) => set({ stickers: design.stickers.map((old) => (old.key === sticker.key ? sticker : old)) })}
+            onRemove={(key) => {
+              set({ stickers: design.stickers.filter((sticker) => sticker.key !== key) });
+              setSelected(null);
+            }} />
+        </div>
+      </section>
+
+      <section className={styles.tools} aria-label="Tools">
+        <div className={styles.tabs}>
+          {TOOLS.map((item) => (
+            <button key={item.id} type="button" aria-pressed={tool === item.id} onClick={() => setTool(item.id)}>
+              <span lang="ko">{item.korean}</span>
+              {item.name}
+            </button>
+          ))}
+        </div>
+
+        <div className={styles.panel}>
+          {tool === "tone" && (
+            <div className={styles.tones}>
+              {samples.map((item) => (
+                <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => set({ filter: item.id })}>
+                  <span className={styles.toneArt}><ShotThumb image={item.image} /></span>
+                  <span lang="ko">{item.korean}</span>
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {tool === "frame" && (
+            <div className={styles.finishes}>
+              {FINISHES.map((item) => (
+                <button key={item.id} type="button" aria-pressed={design.finish === item.id} onClick={() => set({ finish: item.id })}>
+                  <span className={styles.chip} style={{ background: item.swatch }}>
+                    {item.id === "stars" && (
+                      <svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><path d="M50 5 62.5 36.5 96 39 70 60.5 78.5 94 50 75.5 21.5 94 30 60.5 4 39 37.5 36.5Z" fill="#fff" /></svg>
+                    )}
+                  </span>
+                  <span lang="ko">{item.korean}</span>
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {tool === "stickers" && (
+            <>
+              <div className={styles.stickers}>
+                {STICKERS.map((item) => (
+                  <button key={item.id} type="button" onClick={() => addSticker(item.id, item.size)} aria-label={`Add ${item.name}`}>
+                    <StickerArt sticker={item} />
+                  </button>
+                ))}
+              </div>
+              <p className={styles.tip}>Drag to move. Pull the corner to resize and turn.</p>
+            </>
+          )}
+          {tool === "words" && (
+            <div className={styles.words}>
+              <label className={styles.caption}>
+                Write on the print
+                <input type="text" value={design.caption} maxLength={28} placeholder="our day in the booth" onChange={(event) => set({ caption: event.target.value })} />
+              </label>
+              <label className={styles.check}>
+                <input type="checkbox" checked={design.showDate} onChange={(event) => set({ showDate: event.target.checked })} />
+                Print the date
+              </label>
+              <label className={styles.check}>
+                <input type="checkbox" checked={design.showQr} onChange={(event) => set({ showQr: event.target.checked })} />
+                Print the QR code (opens this website, not your photos)
+              </label>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.foot}>
+          <button type="button" className="ruled" onClick={onBack}>Change cuts</button>
+          <button type="button" className="slab" onClick={onNext}>Print it</button>
+        </div>
+      </section>
+    </div>
+  );
+}

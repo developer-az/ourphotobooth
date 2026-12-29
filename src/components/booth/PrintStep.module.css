@@ -1,0 +1,257 @@
+.page {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #e9edf1;
+}
+
+/* Steel front of the printer, with the delivery slot along its lower edge. */
+.machine {
+  --wide: min(38vw, calc((100dvh - 250px) * var(--ratio)));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  background: linear-gradient(180deg, #7f8995, #aab3bd 60%, #c3cad1);
+}
+
+.front {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.55) 34%, rgba(30, 36, 44, 0.18) 58%, rgba(255, 255, 255, 0.35) 80%, rgba(30, 36, 44, 0.2)),
+    repeating-linear-gradient(0deg, #aab2bb 0 1px, #bac1c9 1px 2px, #a3abb5 2px 3px);
+}
+
+.panelText {
+  word-spacing: 0.12em;
+  font-size: 15px;
+  color: #20262d;
+}
+
+.lamp {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ff9c2b;
+  box-shadow: 0 0 9px #ff9c2b;
+}
+
+.page[data-out] .lamp {
+  background: #39c26a;
+  box-shadow: 0 0 9px #39c26a;
+}
+
+.slot {
+  position: relative;
+  z-index: 2;
+  width: calc(max(var(--wide), 170px) + 64px);
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #07090c, #232931 80%, #59626d);
+  box-shadow: 0 0 0 5px #8f99a4, 0 0 0 6px #5c6670;
+}
+
+.chute {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  margin-top: -8px;
+  padding: 0 40px 44px;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+.print {
+  width: var(--wide);
+  box-shadow: 0 14px 28px rgba(20, 28, 38, 0.45);
+  animation: feed var(--time) both;
+}
+
+/* The motor pulls, pauses, pulls again. */
+@keyframes feed {
+  0% { transform: translateY(-101%); animation-timing-function: linear; }
+  28% { transform: translateY(-70%); animation-timing-function: linear; }
+  34% { transform: translateY(-70%); animation-timing-function: linear; }
+  62% { transform: translateY(-34%); animation-timing-function: linear; }
+  67% { transform: translateY(-34%); animation-timing-function: linear; }
+  92% { transform: translateY(-2%); animation-timing-function: ease-out; }
+  100% { transform: translateY(16px); }
+}
+
+.take {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px clamp(24px, 5vw, 80px);
+  background: var(--paper);
+}
+
+.title {
+  font-weight: 200;
+  font-size: clamp(30px, 3.4vw, 48px);
+  letter-spacing: -0.02em;
+  word-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hint {
+  font-family: var(--font-hand), cursive;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.saving {
+  max-width: 480px;
+  margin-top: 26px;
+  transition: opacity 0.4s;
+}
+
+.saving[inert] {
+  opacity: 0;
+}
+
+.paper {
+  border: 0;
+  margin-bottom: 18px;
+  font-size: 15px;
+}
+
+.paper legend {
+  font-weight: 600;
+}
+
+.paper label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.paper input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+
+.kinds {
+  list-style: none;
+  border-top: 1px solid var(--ink);
+}
+
+.kinds button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 62px;
+  padding: 18px 2px;
+  border-bottom: 1px solid var(--ink);
+  text-align: left;
+  font-size: 15px;
+}
+
+.kinds button:hover:enabled {
+  background: #f0f3f6;
+}
+
+.kinds button:disabled {
+  color: var(--soft-ink);
+}
+
+.kinds b {
+  flex: none;
+  font-weight: 400;
+  font-size: 20px;
+}
+
+.message {
+  min-height: 50px;
+  padding: 12px 0;
+  font-size: 15px;
+}
+
+.foot {
+  display: flex;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .machine {
+    --wide: min(60vw, calc(45dvh * var(--ratio)));
+  }
+
+  .front {
+    height: 58px;
+    gap: 10px;
+  }
+
+  .panelText {
+  word-spacing: 0.12em;
+    font-size: 13px;
+  }
+
+  .chute {
+    padding-bottom: 34px;
+  }
+
+  .take {
+    justify-content: flex-start;
+    padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .title {
+    font-size: 27px;
+  }
+
+  .hint {
+    font-size: 19px;
+  }
+
+  .saving {
+    margin-top: 12px;
+  }
+
+  .paper {
+    margin-bottom: 10px;
+  }
+
+  .kinds button {
+    min-height: 50px;
+    padding: 12px 0;
+  }
+
+  .kinds b {
+    font-size: 17px;
+  }
+
+  .kinds span {
+    font-size: 13px;
+    text-align: right;
+  }
+
+  .message {
+    min-height: 44px;
+    padding: 9px 0;
+  }
+
+  .foot > * {
+    flex: 1;
+  }
+}
