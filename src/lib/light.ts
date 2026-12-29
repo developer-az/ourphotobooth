@@ -17,7 +17,8 @@ import { seeded } from "./random";
  *    and without camera grain. Both are added here. Lettering in it turns
  *    backwards when a visitor flips the photo, so it is better left out.
  * 2. A `RoomLight`: what cannot be read from the picture. One entry in
- *    `ROOM_LIGHTS`, or the `light` of a `Scene` made elsewhere.
+ *    `ROOM_LIGHTS`, or the `light` of a `Scene` made elsewhere. A rendered room
+ *    has measured its light: `measuredLight` turns its `room.json` into one.
  *
  * Nothing else is tuned per room.
  *
@@ -44,6 +45,54 @@ export interface RoomLight {
   brightness: number;
   /** Metres between the visitor and the wall behind. Near walls catch a clear shadow and reflect more. */
   wall: number;
+  /** Share of the usual shadow to draw. Below 1 for a picture that already has a visitor's shadow in it. */
+  shadow?: number;
+  /**
+   * Measured light on a white card, as nine numbers per colour for any way the
+   * card can face: x to the right, y UP, z towards the camera. It replaces the
+   * guess of how the lamp falls on the two sides, the top and the bottom.
+   */
+  sh?: number[][];
+}
+
+/** The parts of a rendered room's `room.json` that matter for the light. */
+export interface MeasuredRoom {
+  camera: { distance: number };
+  inverseDepth: { still: number };
+  light: {
+    sh: number[][];
+    key: { direction: number[]; spreadDegrees: number; share: number };
+    ambient: number[];
+  };
+}
+
+const luminance = (c: number[]) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+
+/** Light on a white card that faces (x, y up, z), which has length 1. */
+function onCard(sh: number[], x: number, y: number, z: number) {
+  return (
+    sh[0] * 0.282095 +
+    (sh[1] * y + sh[2] * z + sh[3] * x) * 0.488603 +
+    (sh[4] * x * y + sh[5] * y * z + sh[7] * x * z) * 1.092548 +
+    sh[6] * 0.315392 * (3 * z * z - 1) +
+    sh[8] * 0.546274 * (x * x - y * y)
+  );
+}
+
+export function measuredLight({ camera, inverseDepth, light: { sh, key, ambient } }: MeasuredRoom): RoomLight {
+  // What reaches a face that looks at the camera, from the lamp and the walls together.
+  const face = [0, 1, 2].map((c) => onCard(sh.map((row) => row[c]), 0, 0, 1));
+  const most = Math.max(...face);
+  const [x, y, z] = key.direction;
+  return {
+    direction: [x, -y, z],
+    colour: face.map((v) => v / most) as Colour,
+    softness: clamp(key.spreadDegrees / 60, 0, 1),
+    ambient: { colour: ambient as Colour, amount: clamp(0.3 + (1 - key.share) * 0.6, 0.3, 0.6) },
+    brightness: clamp(luminance(face) * 0.6 - 0.05, 0.3, 0.9),
+    wall: Math.max(0.3, 1 / inverseDepth.still - camera.distance),
+    sh,
+  };
 }
 
 export const ROOM_LIGHTS: Record<Exclude<BoothId, "own">, RoomLight> = {
@@ -59,7 +108,8 @@ export interface Scene extends Picture {
 }
 
 /** The room's description turned into the few numbers the pixels need. */
-function mix({ direction, colour, softness, ambient, brightness, wall }: RoomLight) {
+function mix({ direction, colour, softness, ambient, brightness, wall, shadow = 1, sh }: RoomLight) {
+  const grey = sh?.map(luminance);
   const [x, y, z] = direction;
   const long = Math.hypot(x, y, z) || 1;
   const near = 1 / (1 + wall);
@@ -67,7 +117,7 @@ function mix({ direction, colour, softness, ambient, brightness, wall }: RoomLig
   const slide = Math.min(0.09, (0.1 * wall) / Math.max(0.35, z / long));
   const mean = (colour[0] + colour[1] + colour[2]) / 3;
   return {
-    lamp: 0.2 + brightness * 0.28,
+    lamp: 0.06 + brightness * 0.16,
     tint: colour.map((c) => 1 + (c / mean - 1) * 0.9),
     lampX: x / long,
     lampY: y / long,
@@ -75,11 +125,13 @@ function mix({ direction, colour, softness, ambient, brightness, wall }: RoomLig
     model: 0.34 * (1 - softness * 0.55),
     bounce: 0.5 * near,
     wrap: 0.18 + 0.1 * softness,
-    contact: (0.95 - softness * 0.5) * near,
-    cast: (1 - softness * 0.55) * near,
+    contact: (0.95 - softness * 0.5) * 1.6 * near * near * shadow,
+    cast: (1 - softness * 0.7) * near * shadow,
     shiftX: (-x / long) * slide,
     shiftY: (-y / long) * slide,
     shade: ambient.colour.map((c) => c * ambient.amount),
+    grey,
+    face: grey ? onCard(grey, 0, 0, 1) : 1,
   };
 }
 
@@ -186,6 +238,8 @@ export function steady(old: Reading | null, now: Reading): Reading {
 }
 
 function curves(reading: Reading, light: ReturnType<typeof mix>) {
+  // A picture the camera left dark is lifted further. A well exposed one hardly is, or dark skin would turn pale.
+  const lamp = light.lamp + clamp((reading.gain - 1.04) * 1.1, 0, 0.26);
   return [0, 1, 2].map((c) => {
     const table = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
@@ -195,7 +249,7 @@ function curves(reading: Reading, light: ReturnType<typeof mix>) {
       // Rolls off instead of clipping, so a white shirt keeps its folds.
       if (v > 0.8) v = 0.8 + 0.2 * (1 - Math.exp(-(v - 0.8) / 0.2));
       const lifted = v <= 0.25 ? ((16 * v - 12) * v + 4) * v : Math.sqrt(v);
-      table[i] = 255 * (v + light.lamp * (lifted - v)) * light.tint[c];
+      table[i] = 255 * (v + lamp * (lifted - v)) * light.tint[c];
     }
     return table;
   });
@@ -307,7 +361,15 @@ export function stand(cut: Picture, scene: Scene, reading: Reading, out: Uint8Cl
       // The outline leans away from the body, so its slope says which side faces the lamp. The middle, with the face, has none.
       const leanX = wide[y * gw + Math.max(0, x - 1)] - wide[y * gw + Math.min(gw - 1, x + 1)];
       const leanY = wide[Math.max(0, y - 1) * gw + x] - wide[Math.min(gh - 1, y + 1) * gw + x];
-      field[f + 3] = fall[i] * (1 + light.model * clamp((leanX * light.lampX + leanY * light.lampY) * 5, -0.6, 0.35));
+      let lit = 1 + light.model * clamp((leanX * light.lampX + leanY * light.lampY) * 5, -0.6, 0.35);
+      if (light.grey) {
+        const nx = leanX * 7;
+        const ny = -leanY * 7;
+        const long = Math.hypot(nx, ny, 1);
+        // The visitor's own room has shaded them already, so only part of the booth's shading goes on top.
+        lit = clamp(1 + 0.5 * (onCard(light.grey, nx / long, ny / long, 1 / long) / light.face - 1), 0.72, 1.14);
+      }
+      field[f + 3] = fall[i] * lit;
       for (let c = 0; c < 3; c++) field[f + 4 + c] = colour[c][i];
     }
   }

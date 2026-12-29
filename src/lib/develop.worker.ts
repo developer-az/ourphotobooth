@@ -96,8 +96,12 @@ function roomFromBorder(alpha: Float32Array, w: number, h: number) {
   return open;
 }
 
-/** Clears small scraps that float on their own. A hand reaching in from the side is far larger. */
-function dropCrumbs(alpha: Float32Array, w: number, h: number) {
+/**
+ * Clears scraps that float on their own: tiny ones, and larger ones the live
+ * mask never saw, like leaves in front of the lens. A hand reaching in from the
+ * side stays, because it has the colour of skin.
+ */
+function dropCrumbs(alpha: Float32Array, live: Float32Array, { data, width: w, height: h }: Picture) {
   const seen = new Uint8Array(w * h);
   const piece = new Int32Array(w * h);
   for (let start = 0; start < alpha.length; start++) {
@@ -114,7 +118,16 @@ function dropCrumbs(alpha: Float32Array, w: number, h: number) {
         piece[count++] = next;
       }
     }
-    if (count < alpha.length * 0.004) for (let at = 0; at < count; at++) alpha[piece[at]] = 0;
+    let known = 0;
+    let skin = 0;
+    for (let at = 0; at < count; at += 5) {
+      const i = piece[at];
+      if (live[Math.floor((Math.floor(i / w) * ROUGH) / h) * ROUGH + Math.floor(((i % w) * ROUGH) / w)] > 0.3) known += 5;
+      const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+      if (r > 45 && r - g > r * 0.13 && g > b * 0.9) skin += 5;
+    }
+    const stray = known < count * 0.05 && skin < count * 0.4 && count < alpha.length * 0.12;
+    if (stray || count < alpha.length * 0.004) for (let at = 0; at < count; at++) alpha[piece[at]] = 0;
   }
 }
 
@@ -196,7 +209,7 @@ async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, 
       }
     }
   }
-  dropCrumbs(alpha, w, h);
+  dropCrumbs(alpha, live, full);
   return alpha;
 }
 
