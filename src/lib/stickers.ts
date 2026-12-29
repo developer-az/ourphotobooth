@@ -1,3 +1,6 @@
+import { isStrip, type Layout } from "./layouts";
+import { PLACES } from "./shots";
+
 /** Original sticker art, stored once as vector paths and used by both the tray and the print. */
 export interface StickerShape {
   d: string;
@@ -100,6 +103,77 @@ export interface PlacedSticker {
 export function stickerBox(sticker: PlacedSticker) {
   const text = stickerById(sticker.id).text;
   return { w: sticker.size, h: text ? sticker.size * Math.min(1, 1.25 / text.length + 0.12) : sticker.size };
+}
+
+/** Stickers are smaller on a strip, which is half as wide as a card. */
+export const stickerScale = (layout: Layout) => (isStrip(layout) ? 0.7 : 1);
+
+/** Moves stickers along when the visitor changes to another frame, so all of them stay on the paper. */
+export function refit(stickers: PlacedSticker[], from: Layout, to: Layout): PlacedSticker[] {
+  const grow = stickerScale(to) / stickerScale(from);
+  return stickers.map((sticker) => ({
+    ...sticker,
+    x: (sticker.x / from.width) * to.width,
+    y: (sticker.y / from.height) * to.height,
+    size: sticker.size * grow,
+  }));
+}
+
+/**
+ * Finds a spot for a new sticker, away from faces, the lettering and the other
+ * stickers. `people` says where the visitor is in each photo. Without that, the
+ * middle of the photo counts as the visitor.
+ */
+export function freeSpot(layout: Layout, id: string, size: number, placed: PlacedSticker[], people: (number[] | undefined)[]) {
+  const costs = layout.cells.map((_, i) => costOfCovering(people[i]));
+  const cost = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x > layout.width || y > layout.height) return 40;
+    // The name on top and the caption, date and code below.
+    if (y < layout.header || y > layout.height - layout.footer) return 5;
+    const at = layout.cells.findIndex((cell) => x >= cell.x && y >= cell.y && x < cell.x + cell.w && y < cell.y + cell.h);
+    if (at < 0) return 0;
+    const cell = layout.cells[at];
+    return costs[at][Math.floor(((y - cell.y) / cell.h) * PLACES) * PLACES + Math.floor(((x - cell.x) / cell.w) * PLACES)];
+  };
+  const box = stickerBox({ key: 0, id, x: 0, y: 0, size, turn: 0 });
+  let best = { x: layout.width / 2, y: layout.height / 2 };
+  let least = Infinity;
+  for (let y = box.h / 2; y <= layout.height - box.h / 2; y += 20) {
+    for (let x = box.w / 2; x <= layout.width - box.w / 2; x += 20) {
+      let sum = 0;
+      for (let i = 0; i < 25; i++) sum += cost(x + ((i % 5) / 4 - 0.5) * box.w * 0.9, y + (Math.floor(i / 5) / 4 - 0.5) * box.h * 0.9);
+      for (const other of placed) {
+        const near = stickerBox(other);
+        const lapX = (box.w + near.w) / 2 - Math.abs(x - other.x);
+        const lapY = (box.h + near.h) / 2 - Math.abs(y - other.y);
+        if (lapX > 0 && lapY > 0) sum += 15 + (60 * lapX * lapY) / (box.w * box.h);
+      }
+      // Among equals, the one nearest to the middle of the print.
+      sum += Math.hypot(x / layout.width - 0.5, y / layout.height - 0.45) * 2;
+      if (sum < least) {
+        least = sum;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
+/** How bad it is to cover each square of a photo: worst for heads, less for clothes, free for the backdrop. */
+function costOfCovering(person: number[] | undefined) {
+  const costs = new Array<number>(PLACES * PLACES).fill(0);
+  for (let col = 0; col < PLACES; col++) {
+    let top = -1;
+    for (let row = 0; row < PLACES; row++) {
+      const across = (col + 0.5) / PLACES - 0.5;
+      const down = (row + 0.5) / PLACES;
+      const share = person ? person[row * PLACES + col] : Math.hypot(across / 0.3, (down - 0.42) / 0.36) < 1 || (down > 0.7 && Math.abs(across) < 0.4) ? 1 : 0;
+      if (share < 0.15) continue;
+      if (top < 0) top = row;
+      costs[row * PLACES + col] = share * (row - top < PLACES * 0.45 ? 8 : 1.5);
+    }
+  }
+  return costs;
 }
 
 const images = new Map<string, HTMLImageElement>();

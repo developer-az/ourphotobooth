@@ -7,7 +7,7 @@ import { isStrip, type Layout } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
 import { context, makeCanvas } from "@/lib/random";
 import { developed, toCanvas, type Shot } from "@/lib/shots";
-import { STICKERS, type PlacedSticker } from "@/lib/stickers";
+import { freeSpot, STICKERS, stickerScale } from "@/lib/stickers";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
 import StickerArt from "./StickerArt";
@@ -58,20 +58,14 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
 
   const addSticker = (id: string, size: number) => {
     const key = nextKey.current++;
-    const small = isStrip(layout);
-    // Fan new stickers out so they do not land on top of each other.
-    const n = design.stickers.length;
-    const sticker: PlacedSticker = {
-      key, id, size: small ? size * 0.7 : size, turn: 0,
-      x: layout.width * (0.5 + 0.16 * Math.cos(n * 2.4)),
-      y: layout.height * (0.42 + 0.09 * Math.sin(n * 2.4)),
-    };
-    set({ stickers: [...design.stickers, sticker] });
+    const placed = size * stickerScale(layout);
+    const spot = freeSpot(layout, id, placed, design.stickers, shots.map((shot) => shot.person));
+    set({ stickers: [...design.stickers, { key, id, size: placed, turn: 0, ...spot }] });
     setSelected(key);
   };
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-strip={isStrip(layout) || undefined}>
       <h1 tabIndex={-1} className="visuallyHidden">Decorate your print</h1>
       <section className={styles.table} onPointerDown={() => setSelected(null)}>
         <div className={styles.print} style={{ "--ratio": layout.width / layout.height } as React.CSSProperties}>
@@ -86,70 +80,72 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
       </section>
 
       <section className={styles.tools} aria-label="Tools">
-        <div className={styles.tabs}>
-          {TOOLS.map((item) => (
-            <button key={item.id} type="button" aria-pressed={tool === item.id} onClick={() => setTool(item.id)}>
-              <span lang="ko">{item.korean}</span>
-              {item.name}
-            </button>
-          ))}
-        </div>
+        <div className={styles.side}>
+          <div className={styles.tabs}>
+            {TOOLS.map((item) => (
+              <button key={item.id} type="button" aria-pressed={tool === item.id} onClick={() => setTool(item.id)}>
+                <span lang="ko">{item.korean}</span>
+                {item.name}
+              </button>
+            ))}
+          </div>
 
-        <div className={styles.panel}>
-          {tool === "tone" && (
-            <div className={styles.tones}>
-              {samples.map((item) => (
-                <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => set({ filter: item.id })}>
-                  <span className={styles.toneArt}><ShotThumb image={item.image} /></span>
-                  <span lang="ko">{item.korean}</span>
-                  <span>{item.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {tool === "frame" && (
-            <div className={styles.finishes}>
-              {FINISHES.map((item) => (
-                <button key={item.id} type="button" aria-pressed={design.finish === item.id} onClick={() => set({ finish: item.id })}>
-                  <span className={styles.chip} style={{ background: item.swatch }}>
-                    {item.id === "stars" && (
-                      <svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><path d="M50 5 62.5 36.5 96 39 70 60.5 78.5 94 50 75.5 21.5 94 30 60.5 4 39 37.5 36.5Z" fill="#fff" /></svg>
-                    )}
-                  </span>
-                  <span lang="ko">{item.korean}</span>
-                  <span>{item.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {tool === "stickers" && (
-            <>
-              <div className={styles.stickers}>
-                {STICKERS.map((item) => (
-                  <button key={item.id} type="button" onClick={() => addSticker(item.id, item.size)} aria-label={`Add ${item.name}`}>
-                    <StickerArt sticker={item} />
+          <div className={styles.panel}>
+            {tool === "tone" && (
+              <div className={styles.tones}>
+                {samples.map((item) => (
+                  <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => set({ filter: item.id })}>
+                    <span className={styles.toneArt}><ShotThumb image={item.image} /></span>
+                    <span lang="ko">{item.korean}</span>
+                    <span>{item.name}</span>
                   </button>
                 ))}
               </div>
-              <p className={styles.tip}>Drag to move. Pull the corner to resize and turn.</p>
-            </>
-          )}
-          {tool === "words" && (
-            <div className={styles.words}>
-              <label className={styles.caption}>
-                Write on the print
-                <input type="text" value={design.caption} maxLength={28} placeholder="our day in the booth" onChange={(event) => set({ caption: event.target.value })} />
-              </label>
-              <label className={styles.check}>
-                <input type="checkbox" checked={design.showDate} onChange={(event) => set({ showDate: event.target.checked })} />
-                Print the date
-              </label>
-              <label className={styles.check}>
-                <input type="checkbox" checked={design.showQr} onChange={(event) => set({ showQr: event.target.checked })} />
-                Print the QR code (opens this website, not your photos)
-              </label>
-            </div>
-          )}
+            )}
+            {tool === "frame" && (
+              <div className={styles.finishes}>
+                {FINISHES.map((item) => (
+                  <button key={item.id} type="button" aria-pressed={design.finish === item.id} onClick={() => set({ finish: item.id })}>
+                    <span className={styles.chip} style={{ background: item.swatch }}>
+                      {item.id === "stars" && (
+                        <svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><path d="M50 5 62.5 36.5 96 39 70 60.5 78.5 94 50 75.5 21.5 94 30 60.5 4 39 37.5 36.5Z" fill="#fff" /></svg>
+                      )}
+                    </span>
+                    <span lang="ko">{item.korean}</span>
+                    <span>{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {tool === "stickers" && (
+              <>
+                <div className={styles.stickers}>
+                  {STICKERS.map((item) => (
+                    <button key={item.id} type="button" onClick={() => addSticker(item.id, item.size)} aria-label={`Add ${item.name}`}>
+                      <StickerArt sticker={item} />
+                    </button>
+                  ))}
+                </div>
+                <p className={styles.tip}>Drag to move. Pull the corner, or use two fingers, to resize and turn.</p>
+              </>
+            )}
+            {tool === "words" && (
+              <div className={styles.words}>
+                <label className={styles.caption}>
+                  Write on the print
+                  <input type="text" value={design.caption} maxLength={28} placeholder="our day in the booth" onChange={(event) => set({ caption: event.target.value })} />
+                </label>
+                <label className={styles.check}>
+                  <input type="checkbox" checked={design.showDate} onChange={(event) => set({ showDate: event.target.checked })} />
+                  Print the date
+                </label>
+                <label className={styles.check}>
+                  <input type="checkbox" checked={design.showQr} onChange={(event) => set({ showQr: event.target.checked })} />
+                  Print the QR code (opens this website, not your photos)
+                </label>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className={styles.foot}>

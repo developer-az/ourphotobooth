@@ -94,3 +94,14 @@
     padding: 0 8px;
   }
 }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .bar {
+    height: 44px;
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  }
+
+  .name {
+    font-size: 25px;
+  }
+}

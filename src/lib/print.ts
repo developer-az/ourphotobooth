@@ -81,7 +81,7 @@ export function renderPrint(
     }
     if (photo) ctx.drawImage(photo, cell.x, cell.y, cell.w, cell.h);
     else {
-      ctx.fillStyle = design.finish === "white" || design.finish === "cream" ? "#e3e7ec" : "rgba(255,255,255,.26)";
+      ctx.fillStyle = "#e3e7ec";
       ctx.fillRect(cell.x, cell.y, cell.w, cell.h);
     }
   });

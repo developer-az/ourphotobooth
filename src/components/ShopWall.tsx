@@ -162,7 +162,7 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
       canvas.height = h * ratio;
       const ctx = canvas.getContext("2d")!;
       ctx.scale(ratio, ratio);
-      const top = h * (w <= 700 ? 0.79 : 0.75);
+      const top = h * (h <= 520 && w > h ? 0.83 : w <= 700 ? 0.79 : 0.75);
       paintWall(ctx, w, h, top);
 
       const mirror = document.getElementById(mirrorId)!.getBoundingClientRect();

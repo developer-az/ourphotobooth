@@ -7,8 +7,9 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        // Pages may only talk to this site, so camera pictures have nowhere else to go.
-        headers: [{ key: "Content-Security-Policy", value: "connect-src 'self'; object-src 'none'; base-uri 'self'" }],
+        // The site never uploads a picture. These rules back that up: the browser
+        // refuses requests, images, media and forms that point to another site.
+        headers: [{ key: "Content-Security-Policy", value: "connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'" }],
       },
     ];
   },

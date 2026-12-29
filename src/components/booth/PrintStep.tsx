@@ -114,7 +114,7 @@ export default function PrintStep({ layout, shots, design, date, onBack, onAgain
           <ul className={styles.kinds}>
             {KINDS.map((kind) => (
               <li key={kind.id}>
-                <button type="button" onClick={() => save(kind.id)} disabled={busy !== null}>
+                <button type="button" onClick={() => busy === null && save(kind.id)} aria-disabled={busy !== null}>
                   <b>{phone ? "Save" : "Download"} {kind.name}</b>
                   <span>{busy === kind.id ? (kind.id === "gif" ? `Making it, ${Math.round(progress * 100)}%` : "Making it") : kind.about}</span>
                 </button>

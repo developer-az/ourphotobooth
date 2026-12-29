@@ -19,8 +19,8 @@
 
 .slot {
   position: absolute;
-  color: #5b6875;
-  font-weight: 200;
+  color: #46525e;
+  font-weight: 400;
   font-size: clamp(24px, 4vw, 52px);
 }
 
@@ -155,5 +155,53 @@
 
   .foot :global(.slab) {
     flex: 1 1 100%;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .page {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100dvh - 44px);
+  }
+
+  .frame {
+    padding: 10px;
+  }
+
+  .print {
+    width: calc((100dvh - 64px) * var(--ratio));
+  }
+
+  .sheet {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px max(16px, env(safe-area-inset-right)) 0 16px;
+  }
+
+  .title {
+    font-size: 21px;
+    line-height: 1.2;
+  }
+
+  .hint {
+    font-size: 16px;
+  }
+
+  .contact {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 8px 0;
+  }
+
+  .foot {
+    gap: 8px;
+  }
+
+  .foot :global(.ruled),
+  .foot :global(.slab) {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
   }
 }

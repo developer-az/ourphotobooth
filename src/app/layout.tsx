@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Gaegu, Gothic_A1, Sacramento } from "next/font/google";
+import BackGate from "@/components/BackGate";
 import "./globals.css";
 
 const sans = Gothic_A1({ variable: "--font-sans", weight: ["200", "400", "600"], subsets: ["latin"] });
@@ -16,7 +17,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${sans.variable} ${hand.variable} ${script.variable}`}>
-      <body>{children}</body>
+      <body>
+        <BackGate />
+        {children}
+      </body>
     </html>
   );
 }

@@ -8,7 +8,7 @@ export const CAMERA_HELP: Record<CameraProblem, { title: string; body: string }>
   missing: { title: "No camera found", body: "Plug in a webcam, or open this page on a phone, then try again." },
   busy: { title: "The camera is busy", body: "Another app or tab is using it. Close that one, then try again." },
   insecure: { title: "The camera needs a secure page", body: "Browsers only allow the camera over https. Open the https address of this site." },
-  lost: { title: "The camera stopped", body: "It was unplugged, or another app took it over. The cuts you already took are safe." },
+  lost: { title: "The camera stopped", body: "It was unplugged, or another app took it over." },
   unknown: { title: "The camera did not start", body: "Something went wrong while opening it. Try again, or restart the browser." },
 };
 
@@ -37,3 +37,11 @@ export async function openCamera(deviceId: string | null) {
 }
 
 export const stopCamera = (stream: MediaStream | null) => stream?.getTracks().forEach((track) => track.stop());
+
+/** People expect a mirror from a camera that faces them. A rear camera shows the world the right way round. */
+export function facesVisitor(stream: MediaStream) {
+  const track = stream.getVideoTracks()[0];
+  const facing = track?.getSettings().facingMode;
+  if (facing) return facing === "user";
+  return !/\b(back|rear|environment)\b|후면/i.test(track?.label ?? "");
+}

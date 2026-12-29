@@ -1,15 +1,25 @@
 /** Booth sounds, synthesised so there are no audio files to load or license. */
 let audio: AudioContext | null = null;
+/** Every sound leaves through here, so muting also silences one that is already playing. */
+let master: GainNode | null = null;
 let muted = false;
+
+export const isMuted = () => muted;
 
 export const setMuted = (value: boolean) => {
   muted = value;
+  if (master) master.gain.value = value ? 0 : 1;
 };
 
 /** iOS only starts audio from inside a tap, so buttons call this first. */
 export function unlockSound() {
   try {
-    audio ??= new AudioContext();
+    if (!audio) {
+      audio = new AudioContext();
+      master = audio.createGain();
+      master.gain.value = muted ? 0 : 1;
+      master.connect(audio.destination);
+    }
     if (audio.state !== "running") void audio.resume().catch(() => {});
   } catch {
     // The booth works silently.
@@ -18,11 +28,11 @@ export function unlockSound() {
 
 export function closeSound() {
   void audio?.close().catch(() => {});
-  audio = null;
+  audio = master = null;
 }
 
 function ready() {
-  return !muted && audio?.state === "running" ? audio : null;
+  return audio?.state === "running" ? audio : null;
 }
 
 function noise(a: AudioContext, seconds: number) {
@@ -44,7 +54,7 @@ export function tick(last: boolean) {
   gain.gain.setValueAtTime(0.0001, t);
   gain.gain.exponentialRampToValueAtTime(0.16, t + 0.006);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-  tone.connect(gain).connect(a.destination);
+  tone.connect(gain).connect(master!);
   tone.start(t);
   tone.stop(t + 0.12);
 }
@@ -63,7 +73,7 @@ export function shutter() {
     band.Q.value = 0.9;
     gain.gain.setValueAtTime(level, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
-    source.connect(band).connect(gain).connect(a.destination);
+    source.connect(band).connect(gain).connect(master!);
     source.start(t);
   }
 }
@@ -86,7 +96,7 @@ export function printer(seconds: number) {
   wobble.frequency.value = 13;
   depth.gain.value = 420;
   wobble.connect(depth).connect(low.frequency);
-  source.connect(low).connect(gain).connect(a.destination);
+  source.connect(low).connect(gain).connect(master!);
   source.start(t);
   wobble.start(t);
   source.stop(t + seconds);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { Layout } from "@/lib/layouts";
 import { stickerBox, stickerById, type PlacedSticker } from "@/lib/stickers";
 import styles from "./StickerLayer.module.css";
@@ -8,9 +8,26 @@ import styles from "./StickerLayer.module.css";
 const LIMITS = [60, 900];
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 
+type Point = { x: number; y: number };
+/** Corners of the selection, clockwise from the top left. */
+const CORNERS = ["nw", "ne", "se", "sw"] as const;
+
+/**
+ * The two corners that carry the handles: those on the side that faces the
+ * middle of the print, so handles never end up outside the table.
+ */
+function handleCorners({ y, turn }: PlacedSticker, height: number) {
+  const inward = y < height / 2 ? 1 : -1;
+  // Sides start at the top and go clockwise. Each one turns with the sticker.
+  const lean = [-Math.cos(turn), Math.sin(turn), Math.cos(turn), -Math.sin(turn)].map((down) => down * inward);
+  const side = lean.indexOf(Math.max(...lean));
+  return { remove: CORNERS[side], size: CORNERS[(side + 1) % 4] };
+}
+
 /**
  * Invisible handles over the print. The stickers themselves are painted by the
- * print renderer; this layer only knows where they are.
+ * print renderer; this layer only knows where they are. One finger moves a
+ * sticker, two resize and turn it. Fingers are told apart by their pointer id.
  */
 export default function StickerLayer({ layout, stickers, selected, onSelect, onChange, onRemove }: {
   layout: Layout;
@@ -21,40 +38,84 @@ export default function StickerLayer({ layout, stickers, selected, onSelect, onC
   onRemove: (key: number) => void;
 }) {
   const area = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ mode: "move" | "size"; x: number; y: number; from: PlacedSticker } | null>(null);
+  /** What the fingers are doing. `from` is the sticker as it was when the set of fingers last changed. */
+  const hold = useRef<{ mode: "move" | "size" | "paper"; from: PlacedSticker; now: PlacedSticker; fingers: Map<number, { start: Point; at: Point }> } | null>(null);
+  /** The sticker at the start of the gesture, so its handles stay on the same corners until the end. */
+  const [resting, setResting] = useState<PlacedSticker | null>(null);
 
-  const point = (event: React.PointerEvent) => {
+  const point = (event: React.PointerEvent): Point => {
     const box = area.current!.getBoundingClientRect();
     const scale = layout.width / box.width;
     return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale };
   };
 
-  const grab = (mode: "move" | "size", sticker: PlacedSticker) => (event: React.PointerEvent<HTMLElement>) => {
+  const press = (event: React.PointerEvent<HTMLElement>, mode: "move" | "size" | "paper", sticker: PlacedSticker | undefined) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+    const held = hold.current;
+    if (!sticker) return onSelect(null);
+    const at = point(event);
+    if (held) {
+      // A second finger joins on the same sticker or on bare paper. On another sticker it does nothing.
+      if (held.fingers.size > 1 || held.mode === "size" || mode === "size" || held.from.key !== sticker.key) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      held.mode = "move";
+      held.from = held.now;
+      held.fingers.forEach((finger) => {
+        finger.start = finger.at;
+      });
+      held.fingers.set(event.pointerId, { start: at, at });
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { mode, ...point(event), from: sticker };
+    hold.current = { mode, from: sticker, now: sticker, fingers: new Map([[event.pointerId, { start: at, at }]]) };
+    if (mode === "paper") return;
+    setResting(sticker);
     onSelect(sticker.key);
   };
 
   const pull = (event: React.PointerEvent) => {
-    const held = drag.current;
-    if (!held) return;
-    const { x, y } = point(event);
+    const held = hold.current;
+    const finger = held?.fingers.get(event.pointerId);
+    if (!held || !finger) return;
+    finger.at = point(event);
+    if (held.mode === "paper") return;
     const { from } = held;
-    if (held.mode === "move") {
-      onChange({ ...from, x: clamp(from.x + x - held.x, 0, layout.width), y: clamp(from.y + y - held.y, 0, layout.height) });
-      return;
-    }
-    const before = Math.hypot(held.x - from.x, held.y - from.y) || 1;
-    const after = Math.hypot(x - from.x, y - from.y);
-    let turn = from.turn + Math.atan2(y - from.y, x - from.x) - Math.atan2(held.y - from.y, held.x - from.x);
-    if (Math.abs(turn) < 0.06) turn = 0;
-    onChange({ ...from, size: clamp((from.size * after) / before, LIMITS[0], LIMITS[1]), turn });
+    const [one, two] = [...held.fingers.values()];
+    // Two fingers work against each other, a handle works against the middle of the sticker.
+    const pair = two ? [one, two] : held.mode === "size" ? [{ start: from, at: from }, one] : null;
+    let next: PlacedSticker;
+    if (pair) {
+      const [a, b] = pair;
+      const before = Math.hypot(b.start.x - a.start.x, b.start.y - a.start.y) || 1;
+      const after = Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y);
+      let turn = from.turn + Math.atan2(b.at.y - a.at.y, b.at.x - a.at.x) - Math.atan2(b.start.y - a.start.y, b.start.x - a.start.x);
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.abs(turn) < 0.06) turn = 0;
+      const size = clamp((from.size * after) / before, Math.min(LIMITS[0], from.size), LIMITS[1]);
+      const shift = { x: (a.at.x + b.at.x - a.start.x - b.start.x) / 2, y: (a.at.y + b.at.y - a.start.y - b.start.y) / 2 };
+      next = two ? { ...from, size, turn, x: from.x + shift.x, y: from.y + shift.y } : { ...from, size, turn };
+    } else next = { ...from, x: from.x + one.at.x - one.start.x, y: from.y + one.at.y - one.start.y };
+    next.x = clamp(next.x, 0, layout.width);
+    next.y = clamp(next.y, 0, layout.height);
+    held.now = next;
+    onChange(next);
   };
 
-  const drop = () => {
-    drag.current = null;
+  const drop = (event: React.PointerEvent) => {
+    const held = hold.current;
+    if (!held?.fingers.delete(event.pointerId)) return;
+    if (held.fingers.size) {
+      // The finger that stays goes on moving from here.
+      held.from = held.now;
+      held.fingers.forEach((finger) => {
+        finger.start = finger.at;
+      });
+      return;
+    }
+    hold.current = null;
+    setResting(null);
+    if (held.mode === "paper") onSelect(null);
   };
 
   const keys = (sticker: PlacedSticker) => (event: React.KeyboardEvent) => {
@@ -75,35 +136,49 @@ export default function StickerLayer({ layout, stickers, selected, onSelect, onC
       onChange({ ...sticker, ...change });
     } else if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      onRemove(sticker.key);
+      remove(sticker.key);
     } else if (event.key === "Escape") onSelect(null);
   };
 
+  const remove = (key: number) => {
+    onRemove(key);
+    hold.current = null;
+    setResting(null);
+    // The focused button is about to go. Stay on the print instead of falling back to the page.
+    area.current?.focus({ preventScroll: true });
+  };
+
+  const active = stickers.find((sticker) => sticker.key === selected);
+  const follow = { onPointerMove: pull, onPointerUp: drop, onPointerCancel: drop };
+  const share = (length: number) => `${(length / layout.width) * 100}cqw`;
+
   return (
-    <div ref={area} className={styles.layer} onPointerDown={() => onSelect(null)}>
+    <div ref={area} className={styles.layer} role="group" aria-label="Stickers on your print" tabIndex={-1}>
+      <div className={styles.paper} data-on={active ? true : undefined} onPointerDown={(event) => press(event, "paper", active)} {...follow} />
       {stickers.map((sticker) => {
         const box = stickerBox(sticker);
         const name = stickerById(sticker.id).name;
         const on = sticker.key === selected;
+        const corners = handleCorners(resting?.key === sticker.key ? resting : sticker, layout.height);
         return (
           <div key={sticker.key} className={styles.sticker} data-on={on || undefined} style={{
             left: `${(sticker.x / layout.width) * 100}%`,
             top: `${(sticker.y / layout.height) * 100}%`,
-            width: `${(box.w / layout.width) * 100}%`,
-            aspectRatio: `${box.w} / ${box.h}`,
+            width: `max(44px, ${share(box.w)})`,
+            height: `max(44px, ${share(box.h)})`,
             transform: `translate(-50%, -50%) rotate(${sticker.turn}rad)`,
           }}>
-            <button type="button" className={styles.body} onPointerDown={grab("move", sticker)} onPointerMove={pull} onPointerUp={drop}
-              onPointerCancel={drop} onFocus={() => onSelect(sticker.key)} onKeyDown={keys(sticker)}
+            <button type="button" className={styles.body} onPointerDown={(event) => press(event, "move", sticker)} {...follow}
+              onFocus={() => onSelect(sticker.key)} onKeyDown={keys(sticker)}
               aria-label={`${name}. Arrow keys move, plus and minus resize, square brackets turn, Delete removes.`} />
             {on && (
               <>
-                <button type="button" className={`${styles.handle} ${styles.remove}`} onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => onRemove(sticker.key)} aria-label={`Remove ${name}`}>
-                  <svg viewBox="0 0 16 16" width="12" height="12" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" /></svg>
+                <button type="button" className={styles.handle} data-corner={corners.remove} onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => remove(sticker.key)} aria-label={`Remove ${name}`}>
+                  <span><svg viewBox="0 0 16 16" width="12" height="12" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" /></svg></span>
                 </button>
-                <span className={`${styles.handle} ${styles.size}`} onPointerDown={grab("size", sticker)} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop} aria-hidden="true">
-                  <svg viewBox="0 0 16 16" width="13" height="13" stroke="currentColor" strokeWidth="1.8" fill="none"><path d="M3 8V3h5M13 8v5H8M3.5 3.5l9 9" /></svg>
+                <span className={`${styles.handle} ${styles.size}`} data-corner={corners.size} onPointerDown={(event) => press(event, "size", sticker)} {...follow} aria-hidden="true">
+                  <span><svg viewBox="0 0 16 16" width="13" height="13" stroke="currentColor" strokeWidth="1.8" fill="none"><path d="M3 8V3h5M13 8v5H8M3.5 3.5l9 9" /></svg></span>
                 </span>
               </>
             )}

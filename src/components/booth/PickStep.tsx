@@ -9,13 +9,14 @@ import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
 import styles from "./PickStep.module.css";
 
-export default function PickStep({ layout, finish, shots, picks, onPicks, date, onReshoot, onNext }: {
+export default function PickStep({ layout, finish, shots, picks, onPicks, date, onRetakeAll, onReshoot, onNext }: {
   layout: Layout;
   finish: FinishId;
   shots: Shot[];
   picks: (number | null)[];
   onPicks: (picks: (number | null)[]) => void;
   date: Date;
+  onRetakeAll: () => void;
   onReshoot: (keep: Shot[]) => void;
   onNext: () => void;
 }) {
@@ -90,9 +91,9 @@ export default function PickStep({ layout, finish, shots, picks, onPicks, date, 
           })}
         </ul>
         <div className={styles.foot}>
-          <button type="button" className="ruled" onClick={() => onReshoot([])}>Retake all</button>
+          <button type="button" className="ruled" onClick={onRetakeAll}>Retake all</button>
           {filled > 0 && (
-            <button type="button" className="ruled" onClick={() => onReshoot(keep)}>Keep {filled}, retake {shots.length - filled}</button>
+            <button type="button" className="ruled" onClick={() => onReshoot(keep)}>Keep {filled}, retake {layout.shots - filled}</button>
           )}
           <button type="button" className="slab" disabled={filled < total} onClick={onNext}>
             {filled < total ? `${total - filled} more to pick` : "Decorate"}

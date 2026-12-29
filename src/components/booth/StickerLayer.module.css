@@ -1,6 +1,19 @@
 .layer {
   position: absolute;
   inset: 0;
+  container-type: inline-size;
+  outline: none;
+}
+
+/* Bare paper and the table around it. A second finger may land here too. */
+.paper {
+  position: absolute;
+  inset: 0 -400px;
+  touch-action: pan-y;
+}
+
+.paper[data-on] {
+  touch-action: none;
 }
 
 .sticker {
@@ -26,32 +39,57 @@
   cursor: grabbing;
 }
 
+/* The touch area starts where the sticker ends, so the sticker itself always moves. */
 .handle {
   position: absolute;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  touch-action: none;
+}
+
+.handle > span {
   width: 28px;
   height: 28px;
+  margin: 3px;
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: var(--ink);
   color: #fff;
-  touch-action: none;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
 }
 
-/* A larger area for thumbs than for eyes. */
-.handle::after {
-  content: "";
-  position: absolute;
-  inset: -8px;
+.handle[data-corner^="n"] {
+  bottom: 100%;
+  align-items: flex-end;
 }
 
-.remove {
-  left: -18px;
-  top: -18px;
+.handle[data-corner^="s"] {
+  top: 100%;
+  align-items: flex-start;
+}
+
+.handle[data-corner$="w"] {
+  right: 100%;
+  justify-content: flex-end;
+}
+
+.handle[data-corner$="e"] {
+  left: 100%;
+  justify-content: flex-start;
 }
 
 .size {
-  right: -18px;
-  bottom: -18px;
   cursor: nwse-resize;
+}
+
+.size[data-corner="ne"],
+.size[data-corner="sw"] {
+  cursor: nesw-resize;
+}
+
+.size[data-corner="ne"] svg,
+.size[data-corner="sw"] svg {
+  transform: scaleX(-1);
 }

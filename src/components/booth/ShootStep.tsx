@@ -3,7 +3,7 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { boothById, type BoothId } from "@/lib/booths";
-import { CAMERA_HELP, openCamera, problemFrom, stopCamera, type CameraProblem } from "@/lib/camera";
+import { CAMERA_HELP, facesVisitor, openCamera, problemFrom, stopCamera, type CameraProblem } from "@/lib/camera";
 import type { Layout } from "@/lib/layouts";
 import { Finisher } from "@/lib/matte";
 import { loadSegmenter } from "@/lib/segmenter";
@@ -24,11 +24,12 @@ const MOTION_EVERY = 110;
 const MOTION_KEEP = 10;
 const TIMERS = [3, 5, 8];
 
-export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
+export default function ShootStep({ booth, layout, shots, onShots, onDone, onBack }: {
   booth: BoothId;
   layout: Layout;
-  /** Cuts from an earlier round that stay. */
-  kept: Shot[];
+  /** Every cut so far, also those from an earlier round. */
+  shots: Shot[];
+  onShots: (shots: Shot[]) => void;
   onDone: (shots: Shot[]) => void;
   onBack: () => void;
 }) {
@@ -43,24 +44,32 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
   const [flash, setFlash] = useState(0);
   const [developing, setDeveloping] = useState(false);
   const [empty, setEmpty] = useState(false);
-  const [shots, setShots] = useState<Shot[]>(kept);
+  /** The cut just taken, shown over the live view for a moment. */
+  const [review, setReview] = useState<ImageData | null>(null);
+  const [mirror, setMirror] = useState(true);
 
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const segmenter = useRef<ImageSegmenter | null>(null);
   const finisher = useRef<Finisher | null>(null);
-  const taken = useRef<Shot[]>(kept);
-  const roll = useRef({ on: false, deadline: 0, holdUntil: 0, second: -1, nextMotion: 0, motion: [] as ImageData[], wait: 5000 });
-  const remote = useRef<HTMLButtonElement>(null);
+  const taken = useRef<Shot[]>(shots);
+  const roll = useRef({ on: false, deadline: 0, holdUntil: 0, second: -1, wait: 5000 });
+  const live = useRef(false);
+  const mirrored = useRef(true);
+  const backing = useRef(cutout);
+  const wrapUp = useRef<(pause: number) => void>(() => {});
+  const desk = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   // Camera.
   useEffect(() => {
-    let live = true;
+    let wanted = true;
     let stream: MediaStream | null = null;
     const view = video.current!;
     const run = roll.current;
     const fail = (problem: CameraProblem) => {
-      if (!live) return;
+      if (!wanted) return;
+      live.current = false;
       run.on = false;
       setRunning(false);
       setCount(null);
@@ -70,22 +79,28 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
       if (!navigator.mediaDevices?.getUserMedia) return fail("insecure");
       try {
         const opened = await openCamera(deviceId);
-        if (!live) return stopCamera(opened);
+        if (!wanted) return stopCamera(opened);
         stream = opened;
         opened.getVideoTracks()[0]?.addEventListener("ended", () => fail("lost"));
         view.srcObject = opened;
         await view.play();
-        if (!live) return;
+        if (!wanted) return;
+        // Lost while it was starting: the "ended" event has already said so.
+        if (opened.getVideoTracks()[0]?.readyState === "ended") return fail("lost");
+        mirrored.current = facesVisitor(opened);
+        setMirror(mirrored.current);
+        live.current = true;
         setCamera("live");
         const all = await navigator.mediaDevices.enumerateDevices();
-        if (live) setDevices(all.filter((device) => device.kind === "videoinput" && device.deviceId));
+        if (wanted) setDevices(all.filter((device) => device.kind === "videoinput" && device.deviceId));
       } catch (error) {
         stopCamera(stream);
         fail(problemFrom(error));
       }
     })();
     return () => {
-      live = false;
+      wanted = false;
+      live.current = false;
       stopCamera(stream);
       view.srcObject = null;
     };
@@ -116,6 +131,7 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
 
   // The finer cut-out for the photos. It loads after the live one, and nothing waits for it to start.
   useEffect(() => {
+    backing.current = cutout;
     if (cutout !== "on") return;
     const loaded = new Finisher();
     finisher.current = loaded;
@@ -128,15 +144,18 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
   const needed = layout.shots;
   const { w: cellW, h: cellH } = layout.cells[0];
 
-  // Live view and the automatic sequence share one clock.
+  // Live view and the automatic sequence share one clock. It outlives a lost camera, so the cuts do too.
   useEffect(() => {
-    if (camera !== "live") return;
     const view = video.current!;
     const run = roll.current;
     const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, booth);
     let frame = 0;
     let lastTime = -1;
-    let done: ReturnType<typeof setTimeout> | undefined;
+    let nextMotion = 0;
+    /** The moments before now, for the moving print. Never more than MOTION_KEEP frames. */
+    let motion: ImageData[] = [];
+    let reviewing = false;
+    let ending: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
     const pending: Promise<void>[] = [];
 
@@ -144,45 +163,62 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
     const develop = async (id: number, negative: Negative) => {
       const lifted = await finisher.current?.finish(negative);
       if (!lifted || closed) return;
-      const { still, motion } = studio.print(lifted.person, lifted.alpha);
-      taken.current = taken.current.map((shot) => (shot.id === id ? { id, still, motion: [...shot.motion.slice(0, -1), motion] } : shot));
-      setShots(taken.current);
+      const print = studio.print(lifted.person, lifted.alpha);
+      taken.current = taken.current.map((shot) => (shot.id === id ? { ...shot, still: print.still, motion: [...shot.motion.slice(0, -1), print.motion] } : shot));
+      onShots(taken.current);
     };
 
+    /** On to the pick table, once the last cuts have developed. */
+    const finish = (pause: number) => {
+      if (ending) return;
+      run.on = false;
+      setDeveloping(true);
+      ending = setTimeout(() => {
+        const leave = () => {
+          if (!closed) onDone(taken.current);
+        };
+        ending = setTimeout(leave, DEVELOP_LIMIT);
+        void Promise.allSettled(pending).then(leave);
+      }, pause);
+    };
+    wrapUp.current = finish;
+
     const snap = (now: number) => {
-      const motion = [...run.motion, studio.motionFrame()].slice(-MOTION_KEEP);
       const id = taken.current.reduce((max, shot) => Math.max(max, shot.id), 0) + 1;
-      taken.current = [...taken.current, { id, still: studio.still(), motion }];
+      const shot: Shot = { id, still: studio.still(), motion: [...motion, studio.motionFrame()].slice(-MOTION_KEEP), person: studio.whereabouts() };
+      taken.current = [...taken.current, shot];
       const negative = studio.negative();
       if (negative) pending.push(develop(id, negative).catch(() => {}));
       shutter();
-      setShots(taken.current);
+      onShots(taken.current);
+      setReview(shot.still);
       setFlash((n) => n + 1);
       setCount(null);
-      run.motion = [];
+      reviewing = true;
+      motion = [];
       run.second = -1;
       run.holdUntil = now + REVIEW;
       run.deadline = now + REVIEW + run.wait;
-      if (taken.current.length >= needed) {
-        run.on = false;
-        done = setTimeout(() => {
-          const leave = () => {
-            if (!closed) onDone(taken.current);
-          };
-          setDeveloping(true);
-          done = setTimeout(leave, DEVELOP_LIMIT);
-          void Promise.allSettled(pending).then(leave);
-        }, REVIEW + 300);
-      }
+      if (taken.current.length >= needed) finish(REVIEW + 300);
     };
 
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
-      if (done || now < run.holdUntil) return;
+      if (ending) return;
+      if (reviewing && now >= run.holdUntil) {
+        reviewing = false;
+        setReview(null);
+      }
+      if (!live.current) {
+        lastTime = -1;
+        motion = [];
+        return;
+      }
       if (view.readyState >= 2 && view.videoWidth && view.currentTime !== lastTime) {
         lastTime = view.currentTime;
-        const cutting = cutout === "on" ? segmenter.current : null;
+        const cutting = backing.current === "on" ? segmenter.current : null;
         try {
+          studio.mirrored = mirrored.current;
           studio.render(view, cutting);
           if (cutting && studio.tooSlow) setCutout("slow");
         } catch {
@@ -190,14 +226,15 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
           return;
         }
         setEmpty(studio.coverage !== null && studio.coverage < 0.015);
+        // Always rolling, also behind the photo on review, so a cut taken early moves too.
+        if (now >= nextMotion) {
+          nextMotion = now + MOTION_EVERY;
+          motion.push(studio.motionFrame());
+          if (motion.length > MOTION_KEEP) motion.shift();
+        }
       }
-      if (!run.on || lastTime < 0) return;
+      if (!run.on || lastTime < 0 || now < run.holdUntil) return;
       const left = run.deadline - now;
-      if (left < MOTION_EVERY * (MOTION_KEEP + 2) && now >= run.nextMotion) {
-        run.nextMotion = now + MOTION_EVERY;
-        run.motion.push(studio.motionFrame());
-        if (run.motion.length > MOTION_KEEP) run.motion.shift();
-      }
       const second = Math.ceil(left / 1000);
       if (left <= 0) snap(now);
       else if (second !== run.second) {
@@ -212,33 +249,42 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
     const back = () => {
       if (document.visibilityState === "visible" && run.on) {
         run.deadline = performance.now() + run.wait;
-        run.motion = [];
+        motion = [];
       }
     };
     document.addEventListener("visibilitychange", back);
     return () => {
       closed = true;
       cancelAnimationFrame(frame);
-      clearTimeout(done);
+      clearTimeout(ending);
       document.removeEventListener("visibilitychange", back);
       studio.dispose();
     };
-  }, [camera, booth, cellW, cellH, cutout, needed, onDone]);
+  }, [booth, cellW, cellH, needed, onShots, onDone]);
 
   const start = () => {
     unlockSound();
     const run = roll.current;
+    if (taken.current.length >= needed) return;
     run.wait = seconds * 1000;
     run.deadline = performance.now() + run.wait + 400;
     run.holdUntil = 0;
-    run.motion = [];
     run.second = -1;
     run.on = true;
     setRunning(true);
   };
 
+  const stop = () => {
+    roll.current.on = false;
+    setRunning(false);
+    setCount(null);
+  };
+
+  // The buttons change when the shoot starts and stops. Keep the keyboard on the one that matters.
+  const ran = useRef(false);
   useEffect(() => {
-    if (running) remote.current?.focus({ preventScroll: true });
+    if (running || ran.current) desk.current?.querySelector<HTMLElement>("[data-main]:enabled")?.focus({ preventScroll: true });
+    ran.current = running;
   }, [running]);
 
   const takeNow = useCallback(() => {
@@ -247,71 +293,83 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
     if (run.on && now > run.holdUntil) run.deadline = now;
   }, []);
 
-  const problem = camera !== "opening" && camera !== "live" ? CAMERA_HELP[camera] : null;
+  const shooting = (running && camera === "live") || developing;
+  const enough = shots.length >= layout.cells.length;
+  const full = shots.length >= needed;
+  const cuts = shots.length === 1 ? "1 cut" : `${shots.length} cuts`;
+  const problem = !developing && camera !== "opening" && camera !== "live" ? CAMERA_HELP[camera] : null;
   const info = boothById(booth);
-  const current = Math.min(shots.length + 1, needed);
   const notice =
     developing ? "Developing your cuts." :
     cutout === "loading" ? `Hanging the ${info.name.toLowerCase()} backdrop. This can take a few seconds the first time.`
     : cutout === "failed" ? "The backdrop could not load on this device, so your photos show your own room."
     : cutout === "slow" ? "The backdrop is too heavy for this device, so your photos show your own room."
     : cutout === "skipped" ? "Shooting without the backdrop. Your photos show your own room."
+    : full ? "All your cuts are taken."
     : empty && camera === "live" ? "Nobody in the picture yet. Step in front of the camera."
     : "";
 
   return (
     <div className={styles.booth} data-booth={booth}>
-      <h1 tabIndex={-1} className="visuallyHidden">Shoot in the {info.name} booth</h1>
+      <h1 ref={title} tabIndex={-1} className="visuallyHidden">Shoot in the {info.name} booth</h1>
       <div className={styles.set}>
         <div className={styles.lamp} aria-hidden="true" />
         <div className={styles.monitor} style={{ "--ratio": cellW / cellH } as React.CSSProperties}>
-          <canvas ref={canvas} className={styles.view} role="img" aria-label="Mirrored live view. This is exactly what will be printed." />
-          <video ref={video} className={styles.source} playsInline muted aria-hidden="true" tabIndex={-1} />
-          {camera === "opening" && <p className={styles.cover}>Turning on the camera. Choose Allow if your browser asks.</p>}
-          {problem && (
-            <div className={styles.cover} role="alert">
-              <h2>{problem.title}</h2>
-              <p>{problem.body}</p>
-              <button type="button" className={`slab ${styles.retry}`} onClick={() => {
-                setCamera("opening");
-                setAttempt((n) => n + 1);
-              }}>Try again</button>
-            </div>
-          )}
-          {running && camera === "live" && (
-            <>
-              <p className={styles.counter}><b>{current}</b>/{needed}</p>
-              {count !== null && <p className={styles.count} key={count} aria-hidden="true">{count}</p>}
-            </>
-          )}
-          {flash > 0 && <div key={flash} className={styles.flash} />}
+          {/* The booth's own display. It sits beside the picture, so it never covers a face. */}
+          <div className={styles.display} aria-hidden="true">
+            <span className={styles.counter}><b>{shooting ? Math.min(shots.length + (review ? 0 : 1), needed) : shots.length}</b>/{needed}</span>
+            <span className={styles.count}>{running && count !== null && <span key={count}>{count}</span>}</span>
+            <span className={styles.rolling} data-on={shooting || undefined} />
+          </div>
+          <div className={styles.screen}>
+            <canvas ref={canvas} className={styles.view} role="img"
+              aria-label={`${mirror ? "Mirrored live view" : "Live view"} of your picture. Tone and frame come later.`} />
+            <video ref={video} className={styles.source} playsInline muted aria-hidden="true" tabIndex={-1} />
+            {review && <div className={styles.review}><ShotThumb image={review} /></div>}
+            {camera === "opening" && !developing && <p className={styles.cover}>Turning on the camera. Choose Allow if your browser asks.</p>}
+            {problem && (
+              <div className={styles.cover} role="alert">
+                <h2>{problem.title}</h2>
+                <p>{problem.body}{shots.length > 0 && ` Your ${cuts} ${shots.length === 1 ? "is" : "are"} safe.`}</p>
+                <button type="button" className={`slab ${styles.retry}`} onClick={() => {
+                  title.current?.focus({ preventScroll: true });
+                  setCamera("opening");
+                  setAttempt((n) => n + 1);
+                }}>Try again</button>
+              </div>
+            )}
+            {flash > 0 && <div key={flash} className={styles.flash} />}
+          </div>
         </div>
         <div className={styles.lamp} aria-hidden="true" />
       </div>
 
-      <div className={styles.desk}>
+      <div className={styles.desk} ref={desk}>
         <p className={styles.notice} role="status">{notice}</p>
         <p className="visuallyHidden" aria-live="polite">{shots.length ? `${shots.length} of ${needed} taken` : ""}</p>
-        {running && camera === "live" ? (
+        {shooting ? (
           <div className={styles.row}>
-            <button type="button" ref={remote} className={styles.remote} onClick={takeNow} disabled={developing}>
+            <button type="button" data-main className={styles.remote} onClick={takeNow} disabled={developing}>
               <span className={styles.remoteDot} aria-hidden="true" />
               Take it now
             </button>
+            <button type="button" className={`ruled ${styles.onDark}`} onClick={stop} disabled={developing}>Stop</button>
           </div>
         ) : (
           <div className={styles.row}>
             <button type="button" className={`ruled ${styles.onDark}`} onClick={onBack}>Back</button>
-            <div className={styles.timer} role="radiogroup" aria-labelledby="timer">
-              <span id="timer" className={styles.timerName}>Timer</span>
-              {TIMERS.map((value) => (
-                <label key={value}>
-                  <input type="radio" name="timer" checked={seconds === value} onChange={() => setSeconds(value)} />
-                  <span>{value} s</span>
-                </label>
-              ))}
-            </div>
-            {devices.length > 1 && (
+            {!full && (
+              <div className={styles.timer} role="radiogroup" aria-labelledby="timer">
+                <span id="timer" className={styles.timerName}>Timer</span>
+                {TIMERS.map((value) => (
+                  <label key={value}>
+                    <input type="radio" name="timer" checked={seconds === value} onChange={() => setSeconds(value)} />
+                    <span>{value} s</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {devices.length > 1 && !full && (
               <label className={styles.device}>
                 Camera
                 <select value={deviceId ?? ""} onChange={(event) => {
@@ -323,12 +381,22 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
                 </select>
               </label>
             )}
-            {cutout === "loading" && camera === "live" && (
-              <button type="button" className={`ruled ${styles.onDark}`} onClick={() => setCutout("skipped")}>Shoot without it</button>
+            {cutout === "loading" && camera === "live" && !full && (
+              <button type="button" className={`ruled ${styles.onDark}`} onClick={() => {
+                title.current?.focus({ preventScroll: true });
+                setCutout("skipped");
+              }}>Shoot without it</button>
             )}
-            <button type="button" className={`slab ${styles.start}`} disabled={camera !== "live" || cutout === "loading"} onClick={start}>
-              {shots.length ? `Take ${needed - shots.length} more` : `Start, ${needed} cuts`}
-            </button>
+            {!full && (
+              <button type="button" data-main className={`slab ${styles.start}`} disabled={camera !== "live" || cutout === "loading"} onClick={start}>
+                {shots.length ? `Take ${needed - shots.length} more` : `Start, ${needed} cuts`}
+              </button>
+            )}
+            {enough && (
+              <button type="button" data-main={full || undefined} className={full ? `slab ${styles.start}` : `ruled ${styles.onDark} ${styles.enough}`} onClick={() => wrapUp.current(0)}>
+                {full ? "Pick your cuts" : `Pick from these ${shots.length}`}
+              </button>
+            )}
           </div>
         )}
         <ol className={styles.tray} aria-label="Cuts taken" style={{ "--ratio": cellW / cellH, "--count": needed } as React.CSSProperties}>

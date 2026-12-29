@@ -78,6 +78,7 @@ export default function Home() {
             <path d="M50 90C20 68 6 51 8 32 10 14 34 6 50 28 66 6 90 14 92 32 94 51 80 68 50 90Z" fill="#c81c28" />
           </svg>
         </span>
+        <a href="/licenses.txt">Licences</a>
       </footer>
     </main>
   );

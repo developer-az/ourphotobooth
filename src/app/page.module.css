@@ -133,6 +133,10 @@
   color: #4e5761;
 }
 
+.footer a {
+  color: inherit;
+}
+
 .footer svg {
   display: inline;
 }
@@ -173,5 +177,59 @@
 
   .asleep {
     margin-bottom: -20px;
+  }
+}
+
+/* A phone on its side: a low, wide mirror with everything inside the rim. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .shop {
+    --counter: 17%;
+    min-height: 300px;
+  }
+
+  .mirror {
+    width: min(500px, 62vw);
+    height: 74dvh;
+  }
+
+  .sign {
+    padding: 0 10% 1%;
+  }
+
+  .name {
+    font-size: min(68px, 17dvh);
+    line-height: 1.2;
+  }
+
+  .enter {
+    margin-top: 6px;
+    min-height: 50px;
+  }
+
+  .note {
+    right: 2%;
+    bottom: calc(var(--counter) + 8px);
+    font-size: 14px;
+    padding: 8px 10px;
+  }
+
+  .cat,
+  .cat img {
+    width: 84px;
+    height: 84px;
+  }
+
+  .cat {
+    left: 3%;
+    bottom: calc(var(--counter) - 24px);
+  }
+
+  .asleep {
+    margin-bottom: -17px;
+  }
+
+  .footer {
+    bottom: 6px;
+    font-size: 12px;
   }
 }

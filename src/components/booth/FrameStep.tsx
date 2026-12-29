@@ -6,9 +6,11 @@ import { LAYOUT_LIST, LAYOUTS, type LayoutId } from "@/lib/layouts";
 import Stars from "./Stars";
 import styles from "./FrameStep.module.css";
 
-export default function FrameStep({ booth, value, onChange, onBack, onNext }: {
+export default function FrameStep({ booth, value, waiting, onChange, onBack, onNext }: {
   booth: BoothId;
   value: LayoutId;
+  /** Cuts already taken for this booth and frame. */
+  waiting: number;
   onChange: (id: LayoutId) => void;
   onBack: () => void;
   onNext: () => void;
@@ -28,14 +30,16 @@ export default function FrameStep({ booth, value, onChange, onBack, onNext }: {
             <span className={styles.label}>
               <b>{item.name}</b>
               <span lang="ko" className={styles.korean}>{item.korean}</span>
-              <span>{item.size}</span>
+              <span>{item.cells.length} cuts, {item.size}</span>
             </span>
           </label>
         ))}
       </fieldset>
       <div className={styles.foot}>
         <button type="button" className="ruled" onClick={onBack}>Back</button>
-        <p aria-live="polite">Shoot <b>{layout.shots}</b>, keep <b>{layout.cells.length}</b></p>
+        <p aria-live="polite">
+          {waiting > 0 ? <>Your <b>{waiting}</b> {waiting === 1 ? "cut is" : "cuts are"} still in the booth</> : <>Shoot <b>{layout.shots}</b>, keep <b>{layout.cells.length}</b></>}
+        </p>
         <button type="button" className="slab" onClick={onNext}>Go in and shoot</button>
       </div>
     </div>

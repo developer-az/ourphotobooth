@@ -3,6 +3,7 @@ import { paintBackdrop, type BoothId } from "./booths";
 import { followEdges, halve, liftOut } from "./cutout";
 import { boxMean } from "./filters";
 import { context, makeCanvas } from "./random";
+import { PLACES } from "./shots";
 
 /** The person model looks at a square of this size and answers with one. */
 const LOOK = 256;
@@ -15,8 +16,8 @@ export interface Negative {
 }
 
 /**
- * Turns camera frames into what the booth sees: mirrored, cropped to one print
- * cell, and with the visitor standing in front of the chosen backdrop. The
+ * Turns camera frames into what the booth sees: cropped to one print cell,
+ * mirrored if the camera faces the visitor, and with the visitor standing in front of the chosen backdrop. The
  * canvas on screen is the photo; a shot copies it as is, and the finishing pass
  * later redraws the same frame with a finer edge.
  */
@@ -39,6 +40,7 @@ export class Studio {
   private stamp = 0;
   /** Share of the picture filled by a person, or null while no cut-out runs. */
   coverage: number | null = null;
+  mirrored = true;
 
   constructor(canvas: HTMLCanvasElement, cell: { w: number; h: number }, booth: BoothId) {
     this.w = canvas.width = Math.round(cell.w);
@@ -58,13 +60,14 @@ export class Studio {
     }
   }
 
-  /** Mirrored crop, never stretched. Keeps more of the top than the bottom, where faces are. */
+  /** Crop that is never stretched, mirrored for cameras that face the visitor. Keeps more of the top than the bottom, where faces are. */
   private drawVideo(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, w: number, h: number) {
     const scale = Math.max(w / video.videoWidth, h / video.videoHeight);
     const sw = w / scale;
     const sh = h / scale;
     ctx.save();
-    ctx.setTransform(-1, 0, 0, 1, w, 0);
+    if (this.mirrored) ctx.setTransform(-1, 0, 0, 1, w, 0);
+    else ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) * 0.36, sw, sh, 0, 0, w, h);
     ctx.restore();
   }
@@ -203,6 +206,16 @@ export class Studio {
     if (!this.previous) return null;
     const picture = context(this.frame).getImageData(0, 0, this.w, this.h);
     return { picture, rough: this.previous.slice(), roughSize: LOOK };
+  }
+
+  /** Where in the picture the visitor is, coarsely. Undefined without a cut-out. */
+  whereabouts() {
+    const mask = this.previous;
+    if (!mask) return undefined;
+    const step = LOOK / PLACES;
+    const share = new Array<number>(PLACES * PLACES).fill(0);
+    for (let i = 0; i < mask.length; i++) share[Math.floor(Math.floor(i / LOOK) / step) * PLACES + Math.floor((i % LOOK) / step)] += mask[i];
+    return share.map((sum) => sum / (step * step));
   }
 
   /** Puts a finely cut-out visitor in front of this booth's backdrop. */

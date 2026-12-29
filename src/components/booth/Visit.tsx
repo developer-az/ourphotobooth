@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { boothById, type BoothId } from "@/lib/booths";
 import { clearFinishCache } from "@/lib/finishes";
@@ -8,13 +9,16 @@ import { LAYOUTS, type LayoutId } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
 import { releaseSegmenter } from "@/lib/segmenter";
 import type { Shot } from "@/lib/shots";
-import { closeSound, setMuted, unlockSound } from "@/lib/sound";
+import { closeSound, isMuted, setMuted, unlockSound } from "@/lib/sound";
+import { refit } from "@/lib/stickers";
+import Ask, { type Question } from "./Ask";
 import BoothStep from "./BoothStep";
 import FrameStep from "./FrameStep";
 import ShootStep from "./ShootStep";
 import PickStep from "./PickStep";
 import DecorateStep from "./DecorateStep";
 import PrintStep from "./PrintStep";
+import { useVisitHistory } from "./useVisitHistory";
 import styles from "./Visit.module.css";
 
 const STEPS = [
@@ -26,6 +30,7 @@ const STEPS = [
   { id: "print", name: "Print" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
+const indexOf = (id: StepId) => STEPS.findIndex((item) => item.id === id);
 
 const freshDesign = (): Design => ({ filter: "soft", finish: "white", stickers: [], caption: "", showDate: true, showQr: true });
 
@@ -34,10 +39,14 @@ export default function Visit() {
   const [boothId, setBoothId] = useState<BoothId>("sky");
   const [layoutId, setLayoutId] = useState<LayoutId>("card4");
   const [shots, setShots] = useState<Shot[]>([]);
+  /** The booth and frame the cuts were taken for. */
+  const [takenIn, setTakenIn] = useState<{ booth: BoothId; layout: LayoutId } | null>(null);
   const [picks, setPicks] = useState<(number | null)[]>([]);
   const [design, setDesign] = useState<Design>(freshDesign);
   const [date, setDate] = useState(() => new Date());
-  const [quiet, setQuiet] = useState(false);
+  const [quiet, setQuiet] = useState(isMuted);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const router = useRouter();
   const stage = useRef<HTMLElement>(null);
   const layout = LAYOUTS[layoutId];
 
@@ -58,8 +67,31 @@ export default function Visit() {
     stage.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, [step]);
 
-  // Photos only live in this tab, so warn before a reload throws them away.
+  // Photos only live in this tab, so nothing throws them away without asking.
   const atRisk = shots.length > 0;
+  const cuts = shots.length === 1 ? "1 cut" : `${shots.length} cuts`;
+  const askToLeave = (onYes: () => void) => setQuestion({
+    title: "Leave the booth?",
+    body: `Your ${cuts} only exist on this page. If you leave, they are gone.`,
+    yes: "Leave", no: "Stay", onYes,
+  });
+  const chosen = picks.map((id) => shots.find((shot) => shot.id === id)).filter((shot): shot is Shot => !!shot);
+  const sameSetup = !atRisk || (takenIn?.booth === boothId && takenIn.layout === layoutId);
+  const { go, leave } = useVisitHistory({
+    canShow: (index) => {
+      if (index >= indexOf("shoot") && !sameSetup) return false;
+      if (index >= indexOf("decorate")) return chosen.length === layout.cells.length;
+      return index < indexOf("pick") || shots.length >= layout.cells.length;
+    },
+    onShow: (index) => {
+      setQuestion(null);
+      setStep(STEPS[index].id);
+    },
+    mayLeave: () => !atRisk,
+    onLeaveAsked: () => askToLeave(leave),
+  });
+  const show = useCallback((id: StepId, then?: () => void) => go(indexOf(id), then), [go]);
+
   useEffect(() => {
     if (!atRisk) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -68,11 +100,27 @@ export default function Visit() {
   }, [atRisk]);
 
   const finishShooting = useCallback((taken: Shot[]) => {
-    setShots(taken);
     setPicks((old) => LAYOUTS[layoutId].cells.map((_, i) => (taken.some((shot) => shot.id === old[i]) ? old[i] : null)));
     setDate(new Date());
-    setStep("pick");
-  }, [layoutId]);
+    show("pick");
+  }, [layoutId, show]);
+
+  const enterBooth = () => {
+    unlockSound();
+    const enter = (fresh: boolean) => show("shoot", () => {
+      if (fresh) {
+        setShots([]);
+        setPicks([]);
+      }
+      setTakenIn({ booth: boothId, layout: layoutId });
+    });
+    if (sameSetup) return enter(!atRisk);
+    setQuestion({
+      title: "Start over in this booth?",
+      body: `Your ${cuts} were made for another booth or frame, so they do not fit here. Going in deletes them.`,
+      yes: "Delete and go in", no: "Keep my cuts", onYes: () => enter(true),
+    });
+  };
 
   const toggleSound = () => {
     unlockSound();
@@ -80,13 +128,16 @@ export default function Visit() {
     setQuiet(!quiet);
   };
 
-  const chosen = picks.map((id) => shots.find((shot) => shot.id === id)).filter((shot): shot is Shot => !!shot);
-  const at = STEPS.findIndex((item) => item.id === step);
+  const at = indexOf(step);
 
   return (
     <div className={styles.visit} data-step={step} data-booth={boothId}>
       <header className={styles.bar}>
-        <Link href="/" className={styles.name}>OurPhotobooth</Link>
+        <Link href="/" className={styles.name} onClick={(event) => {
+          if (!atRisk || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          askToLeave(() => router.push("/"));
+        }}>OurPhotobooth</Link>
         <ol className={styles.steps} aria-label="Your visit">
           {STEPS.map((item, i) => (
             <li key={item.id} aria-current={item.id === step ? "step" : undefined} data-done={i < at || undefined}>
@@ -104,54 +155,52 @@ export default function Visit() {
       </header>
       <main ref={stage} className={styles.stage}>
         {step === "booth" && (
-          <BoothStep value={boothId} onChange={setBoothId} onNext={() => {
-            setDesign((old) => ({ ...old, finish: boothById(boothId).finish }));
-            setStep("frame");
-          }} />
+          <BoothStep value={boothId} onChange={(id) => {
+            setBoothId(id);
+            setDesign((old) => ({ ...old, finish: boothById(id).finish }));
+          }} onNext={() => show("frame")} />
         )}
         {step === "frame" && (
-          <FrameStep booth={boothId} value={layoutId} onBack={() => setStep("booth")} onChange={(id) => {
+          <FrameStep booth={boothId} value={layoutId} waiting={sameSetup ? shots.length : 0} onBack={() => show("booth")} onChange={(id) => {
             setLayoutId(id);
-            setPicks([]);
-          }} onNext={() => {
-            setShots([]);
-            unlockSound();
-            setStep("shoot");
-          }} />
+            setDesign((old) => ({ ...old, stickers: refit(old.stickers, layout, LAYOUTS[id]) }));
+          }} onNext={enterBooth} />
         )}
         {step === "shoot" && (
-          <ShootStep booth={boothId} layout={layout} kept={shots} onDone={finishShooting} onBack={() => {
-            setShots([]);
-            setPicks([]);
-            setStep("frame");
-          }} />
+          <ShootStep booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")} />
         )}
         {step === "pick" && (
           <PickStep layout={layout} finish={design.finish} shots={shots} picks={picks} onPicks={setPicks} date={date}
-            onReshoot={(keep) => {
-              setShots(keep);
-              setStep("shoot");
-            }}
-            onNext={() => setStep("decorate")} />
+            onRetakeAll={() => setQuestion({
+              title: "Retake everything?",
+              body: `This deletes all ${cuts}, and they cannot be brought back.`,
+              yes: `Delete ${cuts}`, no: "Keep them",
+              onYes: () => show("shoot", () => {
+                setShots([]);
+                setPicks([]);
+              }),
+            })}
+            onReshoot={(keep) => show("shoot", () => setShots(keep))}
+            onNext={() => show("decorate")} />
         )}
         {step === "decorate" && (
           <DecorateStep layout={layout} shots={chosen} design={design} onDesign={setDesign} date={date}
-            onBack={() => setStep("pick")}
+            onBack={() => show("pick")}
             onNext={() => {
               unlockSound();
-              setStep("print");
+              show("print");
             }} />
         )}
         {step === "print" && (
-          <PrintStep layout={layout} shots={chosen} design={design} date={date} onBack={() => setStep("decorate")}
-            onAgain={() => {
+          <PrintStep layout={layout} shots={chosen} design={design} date={date} onBack={() => show("decorate")}
+            onAgain={() => show("booth", () => {
               setShots([]);
               setPicks([]);
-              setDesign(freshDesign());
-              setStep("booth");
-            }} />
+              setDesign({ ...freshDesign(), finish: boothById(boothId).finish });
+            })} />
         )}
       </main>
+      {question && <Ask question={question} onClose={() => setQuestion(null)} />}
     </div>
   );
 }
