@@ -1,26 +1,47 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Layout } from "@/lib/layouts";
 import { stickerBox, stickerById, type PlacedSticker } from "@/lib/stickers";
 import styles from "./StickerLayer.module.css";
 
 const LIMITS = [60, 900];
+/** Touch area of a handle, in screen pixels. */
+const HANDLE = 44;
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 
 type Point = { x: number; y: number };
 /** Corners of the selection, clockwise from the top left. */
 const CORNERS = ["nw", "ne", "se", "sw"] as const;
 
+/** What can be seen of the table, in print pixels, and how many of those go into one screen pixel. */
+interface Room {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  scale: number;
+}
+
 /**
- * The two corners that carry the handles: those on the side that faces the
- * middle of the print, so handles never end up outside the table.
+ * The two corners that carry the handles: the side of the sticker where both are
+ * in view. If several qualify, the one that faces the middle of the print.
  */
-function handleCorners({ y, turn }: PlacedSticker, height: number) {
+function handleCorners(sticker: PlacedSticker, height: number, room: Room) {
+  const { x, y, turn } = sticker;
+  const box = stickerBox(sticker);
+  const reach = (length: number) => Math.max(length / 2, 22 * room.scale) + HANDLE * room.scale;
+  const spots = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
+    const dx = sx * reach(box.w);
+    const dy = sy * reach(box.h);
+    const cx = x + dx * Math.cos(turn) - dy * Math.sin(turn);
+    const cy = y + dx * Math.sin(turn) + dy * Math.cos(turn);
+    return Math.max(0, room.left - cx, cx - room.right) + Math.max(0, room.top - cy, cy - room.bottom);
+  });
   const inward = y < height / 2 ? 1 : -1;
   // Sides start at the top and go clockwise. Each one turns with the sticker.
-  const lean = [-Math.cos(turn), Math.sin(turn), Math.cos(turn), -Math.sin(turn)].map((down) => down * inward);
-  const side = lean.indexOf(Math.max(...lean));
+  const cost = [-Math.cos(turn), Math.sin(turn), Math.cos(turn), -Math.sin(turn)].map((down, i) => spots[i] + spots[(i + 1) % 4] - down * inward);
+  const side = cost.indexOf(Math.min(...cost));
   return { remove: CORNERS[side], size: CORNERS[(side + 1) % 4] };
 }
 
@@ -42,6 +63,24 @@ export default function StickerLayer({ layout, stickers, selected, onSelect, onC
   const hold = useRef<{ mode: "move" | "size" | "paper"; from: PlacedSticker; now: PlacedSticker; fingers: Map<number, { start: Point; at: Point }> } | null>(null);
   /** The sticker at the start of the gesture, so its handles stay on the same corners until the end. */
   const [resting, setResting] = useState<PlacedSticker | null>(null);
+
+  const [room, setRoom] = useState<Room>({ left: 0, right: layout.width, top: 0, bottom: layout.height, scale: 1 });
+
+  useEffect(() => {
+    const paper = area.current!;
+    const table = paper.closest("section")!;
+    const measure = () => {
+      const on = paper.getBoundingClientRect();
+      const around = table.getBoundingClientRect();
+      if (!on.width) return;
+      const scale = layout.width / on.width;
+      setRoom({ left: (around.left - on.left) * scale, right: (around.right - on.left) * scale, top: (around.top - on.top) * scale, bottom: (Math.max(around.bottom, on.bottom) - on.top) * scale, scale });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(paper);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [layout]);
 
   const point = (event: React.PointerEvent): Point => {
     const box = area.current!.getBoundingClientRect();
@@ -159,7 +198,7 @@ export default function StickerLayer({ layout, stickers, selected, onSelect, onC
         const box = stickerBox(sticker);
         const name = stickerById(sticker.id).name;
         const on = sticker.key === selected;
-        const corners = handleCorners(resting?.key === sticker.key ? resting : sticker, layout.height);
+        const corners = handleCorners(resting?.key === sticker.key ? resting : sticker, layout.height, room);
         return (
           <div key={sticker.key} className={styles.sticker} data-on={on || undefined} style={{
             left: `${(sticker.x / layout.width) * 100}%`,

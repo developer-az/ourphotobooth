@@ -58,7 +58,7 @@ export function paintFinish(ctx: CanvasRenderingContext2D, id: FinishId, w: numb
 }
 
 function paintSteelPlate(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  brushedSteel(ctx, w, h, 5, false, 176);
+  brushedSteel(ctx, w, h, 5, false, 188);
   const edge = ctx.createLinearGradient(0, 0, w, h);
   edge.addColorStop(0, "rgba(255,255,255,.28)");
   edge.addColorStop(0.3, "rgba(20,24,30,.14)");

@@ -19,6 +19,9 @@
 
 .name {
   justify-self: start;
+  display: flex;
+  align-items: center;
+  height: 44px;
   font-family: var(--font-script), cursive;
   font-size: 34px;
   line-height: 1.3;
@@ -52,6 +55,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   font-size: 14px;
 }

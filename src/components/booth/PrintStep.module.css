@@ -264,7 +264,7 @@
   }
 
   .machine {
-    --wide: min(30vw, calc((100dvh - 128px) * var(--ratio)));
+    --wide: min(30vw, calc((100dvh - 150px) * var(--ratio)));
   }
 
   .front {

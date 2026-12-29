@@ -277,7 +277,7 @@
 /* A strip is three times as tall as it is wide. On a phone it gets the full height, with the tools beside it. */
 @media (max-width: 900px) and (orientation: portrait) {
   .page[data-strip] {
-    grid-template-columns: minmax(0, 1fr) minmax(132px, 38vw);
+    grid-template-columns: minmax(0, 1fr) minmax(128px, 34vw);
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
@@ -286,7 +286,7 @@
   }
 
   .page[data-strip] .print {
-    width: min(100% - 28px, calc((100dvh - 52px - 24px - 73px) * var(--ratio)));
+    width: min(100% - 16px, calc((100dvh - 52px - 24px - 73px) * var(--ratio)));
   }
 
   .page[data-strip] .tools {

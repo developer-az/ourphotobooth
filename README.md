@@ -2,17 +2,19 @@
 
 A Korean-style self photo studio in the browser. Walk past the wall of prints, pick a booth, let the timer shoot more cuts than you need, choose the best ones, decorate them and take the print home as a PNG, JPG or moving GIF.
 
-Everything happens on the visitor's device. Camera pictures are never uploaded, and the pages are only allowed to talk to their own site.
+Everything happens on the visitor's device. Camera pictures are never uploaded, and the pages tell the browser to refuse connections, images and forms that point to another site.
 
 ## The visit
 
 1. **Entrance.** The shop wall and the mirror. One way in.
 2. **Booth.** Sky blue, navy, red box, elevator, or your own room without a backdrop.
 3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
-4. **Shoot.** A mirrored live view with the backdrop already behind you, a 3, 5 or 8 second timer, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote.
+4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
 6. **Decorate.** Tone filters, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
 7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet. Phones use the share sheet, so prints can go straight to Photos.
+
+The browser's Back button goes one step back. Once there is a cut, leaving the visit asks first, because the photos only exist on that page.
 
 Print sizes are 1200 × 1800 px for cards and 600 × 1800 px for strips (300 dpi). GIFs are half that size.
 
@@ -36,9 +38,10 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 
 ## How it works
 
-- **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match.
+- **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match. The finer edge, the tone and the frame come afterwards.
 - **Two cut-outs.** The live view uses a small, fast person model whose mask is only 256 pixels wide, so `cutout.ts` redraws its edge from the colours of the camera frame. Each photo is then finished in a worker by MODNet, a portrait matting model that sees hair and the gaps between fingers. It redraws the very same frame, so nothing moves. Both remove the room's colour from the edge.
 - **Finishing is optional too.** MODNet and its runtime are about 28 MB before compression and load after the live view starts. If they fail, or the last cuts take more than 8 seconds, those photos keep the live edge.
+- **Always rolling.** The booth keeps the last ten small frames, a little over a second. Each cut takes them along for the GIF, however early the remote is pressed.
 - **One print renderer.** `renderPrint` draws the editor preview, the PNG, the JPG and every GIF frame.
 - **Filters are pixel maths.** Safari does not reliably support `ctx.filter`, so nothing uses it.
 - **Backdrops are optional.** If the person model fails to load or runs too slowly, the booth says so and keeps shooting with the real room behind the visitor.
@@ -51,9 +54,12 @@ scripts/copy-mediapipe.mjs   Copies the MediaPipe runtime into public/
 public/mediapipe/            Live person model and its licence
 public/matte/                Model that finishes the photos, and its licence
 public/stickers/             The shop cat
+public/licenses.txt          Licence texts of everything in the table below
 src/app/                     Entrance page, booth page, global styles
 src/components/ShopWall.tsx  The wall of prints on the entrance
-src/components/booth/        One component per step, held together by Visit.tsx
+src/components/BackGate.tsx  Hears Back before the router does
+src/components/booth/        One component per step, held together by Visit.tsx;
+                             useVisitHistory.ts gives every step its own Back entry
 src/lib/
   booths.ts                  Booth list, backdrops and booth interiors
   characters.ts, samples.ts  Drawn visitors for the sample prints
@@ -70,6 +76,8 @@ src/lib/
 
 ## Third-party parts
 
+The full licence texts are in `public/licenses.txt`, linked from the entrance page. Update that file together with this table.
+
 | Part | Used for | Licence |
 |---|---|---|
 | [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 0.10.35 | Running the person model in the browser | Apache-2.0 |
@@ -79,7 +87,7 @@ src/lib/
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF encoding | MIT |
 | Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site | SIL OFL 1.1 |
 
-**Keep `@mediapipe/tasks-vision` pinned to 0.10.35.** From version 1.0.0 the package reports usage metrics to Google. The version used here has no such code. As a second guard, `next.config.ts` sends a Content Security Policy that only lets pages connect to this site.
+**Keep `@mediapipe/tasks-vision` pinned to 0.10.35.** From version 1.0.0 the package reports usage metrics to Google. The version used here has no such code. As a second guard, `next.config.ts` sends a Content Security Policy that limits connections, images, media and forms to this site.
 
 ## Deploying to Vercel
 
