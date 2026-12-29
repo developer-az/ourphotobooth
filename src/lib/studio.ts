@@ -1,6 +1,6 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { enlarge, liftOut, quickEdge } from "./cutout";
-import { findHead, shiftRoom, type Deep, type Head } from "./depth";
+import { findHead, shiftRoom, standBoth, type Deep, type Head, type Pair } from "./depth";
 import type { Take } from "./develop.worker";
 import { readLight, stand, steady, type Reading, type Scene } from "./light";
 import { context, makeCanvas } from "./random";
@@ -173,10 +173,15 @@ export class Studio {
     return this.pace > 240;
   }
 
-  /** The picture on screen right now, at full print resolution. */
-  still() {
-    if (this.easy && this.previous) this.finishView();
-    return this.ctx.getImageData(0, 0, this.w, this.h);
+  /** The picture on screen right now, at full print resolution, and the same moment with the visitor turned around. */
+  still(): Pair {
+    const { lifted, scene, reading, w, h } = this;
+    if (!this.previous || !lifted || !scene || !reading) return { picture: this.ctx.getImageData(0, 0, w, h) };
+    const cut = context(this.frame).getImageData(0, 0, w, h);
+    enlarge(lifted, cut);
+    const pair = standBoth(cut, scene, reading, this.head);
+    this.ctx.putImageData(pair.picture, 0, 0);
+    return pair;
   }
 
   /** The room's light at this moment. One cut keeps one reading, so its frames never flicker. Null without a cut-out. */

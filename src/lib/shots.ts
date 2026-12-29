@@ -1,3 +1,4 @@
+import { mirrored } from "./cutout";
 import { applyFilter, type FilterId } from "./filters";
 import type { Layout } from "./layouts";
 import { context, makeCanvas } from "./random";
@@ -11,6 +12,8 @@ export const movingScale = (layout: Layout) => 600 / layout.width;
 export interface Shot {
   id: number;
   still: ImageData;
+  /** The cut with the visitor turned around in the same room. Missing without a cut-out. */
+  flipped?: ImageData;
   /** The same picture, small, for trays and lists. */
   thumb: ImageData;
   /** Where the visitor is: PLACES × PLACES shares of person, row by row. Missing without a cut-out. */
@@ -34,5 +37,8 @@ export function shrink(image: ImageData, width: number) {
   source.width = small.width = 0;
   return result;
 }
+
+/** The cut as the print shows it. In the visitor's own room a flip can only turn the whole picture. */
+export const facing = ({ still, flipped }: Shot, flip: boolean) => (flip ? (flipped ?? mirrored(still)) : still);
 
 export const developed = (image: ImageData, filter: FilterId) => toCanvas(applyFilter(image, filter));

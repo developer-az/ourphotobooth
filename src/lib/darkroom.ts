@@ -1,11 +1,12 @@
 import type { BoothId } from "./booths";
-import { liftOut, quickEdge } from "./cutout";
-import { shiftRoom, type Deep } from "./depth";
+import { liftOut, mirrored, quickEdge } from "./cutout";
+import { standBoth, type Deep, type Pair } from "./depth";
 import type { DevelopJob, DevelopOrder, DevelopReply, Take } from "./develop.worker";
-import { stand, type Reading, type Scene } from "./light";
+import type { Reading, Scene } from "./light";
 import { loadRoom, sceneOf } from "./rooms";
 
 interface Frame extends Take {
+  flipped?: ImageData;
   done: boolean;
 }
 
@@ -38,7 +39,7 @@ export class Darkroom {
   private quick = false;
   private scenes: (Scene & { deep: Deep })[] = [];
   private readonly rolls = new Map<number, Roll>();
-  private readonly waiting = new Map<number, (picture: ArrayBuffer | null) => void>();
+  private readonly waiting = new Map<number, (pair: { picture: ArrayBuffer; flipped: ArrayBuffer } | null) => void>();
   private readonly watching = new Set<() => void>();
   private wanted: number[] = [];
   private plan: Plan | null = null;
@@ -95,7 +96,7 @@ export class Darkroom {
           return;
         }
         this.pace = this.pace ? this.pace * 0.6 + data.time * 0.4 : data.time;
-        this.settle(data.id, data.picture);
+        this.settle(data.id, data);
       };
       this.worker.onerror = () => {
         this.broken = true;
@@ -108,18 +109,21 @@ export class Darkroom {
     this.worker.postMessage(order);
   }
 
-  private settle(id: number, picture: ArrayBuffer | null) {
+  private settle(id: number, pair: { picture: ArrayBuffer; flipped: ArrayBuffer } | null) {
     const done = this.waiting.get(id);
     this.waiting.delete(id);
-    done?.(picture);
+    done?.(pair);
   }
 
   private develop(roll: string, { picture, rough, head }: Take, reading: Reading, quick: boolean) {
-    return new Promise<ImageData | null>((resolve) => {
+    return new Promise<Pair | null>((resolve) => {
       if (this.broken || !rough) return resolve(null);
       const { width, height } = picture;
       const job: DevelopJob = { id: ++this.count, roll, picture: picture.data.buffer as ArrayBuffer, width, height, rough, reading, head, quick };
-      this.waiting.set(job.id, (done) => resolve(done && new ImageData(new Uint8ClampedArray(done), width, height)));
+      this.waiting.set(job.id, (done) => {
+        const image = (bytes: ArrayBuffer) => new ImageData(new Uint8ClampedArray(bytes), width, height);
+        resolve(done && { picture: image(done.picture), flipped: image(done.flipped) });
+      });
       this.send(job);
     });
   }
@@ -174,8 +178,8 @@ export class Darkroom {
       // Backwards from the cut, so each frame can keep the edge of the one next to it.
       const frame = this.chosen(roll).findLast((item) => !item.done)!;
       const { reading } = roll;
-      const picture = (await this.develop(`roll ${id}`, frame, reading!, this.plan.quick)) ?? this.byHand(frame, reading!);
-      Object.assign(frame, { picture, rough: null, done: true });
+      const pair = (await this.develop(`roll ${id}`, frame, reading!, this.plan.quick)) ?? this.byHand(frame, reading!);
+      Object.assign(frame, { ...pair, rough: null, done: true });
       for (const look of this.watching) look();
     }
     this.busy = false;
@@ -183,18 +187,16 @@ export class Darkroom {
   }
 
   /** Without a worker, the page itself develops a frame with the live edge. */
-  private byHand({ picture, rough, head }: Take, reading: Reading) {
+  private byHand({ picture, rough, head }: Take, reading: Reading): Pair {
     const scene = this.scenes.find((item) => item.width === picture.width && item.height === picture.height);
-    if (!scene || !rough) return picture;
+    if (!scene || !rough) return { picture };
     const alpha = quickEdge(rough, Math.sqrt(rough.length), picture, 255);
     liftOut(picture, alpha);
-    shiftRoom(scene, head);
-    stand(picture, scene, reading, picture.data);
-    return picture;
+    return standBoth(picture, scene, reading, head);
   }
 
   /** The finished moments before each of these cuts. Waits for the ones still in the bath. */
-  async moving(ids: number[], onProgress: (share: number) => void): Promise<ImageData[][]> {
+  async moving(ids: number[], flip: boolean, onProgress: (share: number) => void): Promise<ImageData[][]> {
     this.want(ids);
     const count = () => {
       const all = ids.flatMap((id) => (this.rolls.has(id) ? this.chosen(this.rolls.get(id)!) : []));
@@ -211,7 +213,7 @@ export class Darkroom {
       this.watching.add(look);
       look();
     });
-    return ids.map((id) => (this.rolls.has(id) ? this.chosen(this.rolls.get(id)!).map((frame) => frame.picture) : []));
+    return ids.map((id) => (this.rolls.has(id) ? this.chosen(this.rolls.get(id)!).map(({ picture, flipped }) => (flip ? (flipped ?? mirrored(picture)) : picture)) : []));
   }
 
   close() {

@@ -14,8 +14,8 @@ import { seeded } from "./random";
  *    walls reflect on white clothes, how dark the corners are. So the picture
  *    should be plain sRGB as it is meant to be seen, without camera grain. That
  *    is added here, and so is the visitor's shadow, which has to follow them.
- *    So the picture is of an empty room. Lettering in it turns
- *    backwards when a visitor flips the photo, so it is better left out.
+ *    So the picture is of an empty room. It is never
+ *    mirrored, also not when a visitor flips the photo, so lettering is fine.
  * 2. A `RoomLight`: what cannot be read from the picture. The rooms have
  *    measured it: `measuredLight` turns the numbers in `rooms/ID.json` into one.
  *

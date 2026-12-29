@@ -295,3 +295,11 @@ export function enlarge(small: Picture, full: Picture) {
     }
   }
 }
+
+/** The same picture turned left to right. */
+export function mirrored({ data, width, height }: Picture): ImageData {
+  const from = new Uint32Array(data.buffer, data.byteOffset, width * height);
+  const to = new Uint32Array(from.length);
+  for (let y = 0; y < height; y++) for (let x = 0, a = y * width, b = a + width - 1; x < width; x++) to[a + x] = from[b - x];
+  return new ImageData(new Uint8ClampedArray(to.buffer), width, height);
+}

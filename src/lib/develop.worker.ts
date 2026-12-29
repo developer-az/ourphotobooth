@@ -1,8 +1,8 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import { followEdges, liftOut, quickEdge, resize, shrinkPicture, type Picture } from "./cutout";
-import { shiftRoom, type Deep, type Head } from "./depth";
+import { standBoth, type Deep, type Head } from "./depth";
 import { boxMean } from "./filters";
-import { stand, type Reading, type Scene } from "./light";
+import type { Reading, Scene } from "./light";
 
 /** One plain camera frame. `rough` is the live view's mask of it, or null where no cut-out ran. */
 export interface Take {
@@ -28,7 +28,7 @@ export interface DevelopJob {
 
 /** "warm" loads the model ahead of the first photo. */
 export type DevelopOrder = "warm" | { scene: Scene & { deep: Deep } } | DevelopJob;
-export type DevelopReply = { id: number; picture: ArrayBuffer; time: number } | { problem: "model" } | { problem: "job"; id: number };
+export type DevelopReply = { id: number; picture: ArrayBuffer; flipped: ArrayBuffer; time: number } | { problem: "model" } | { problem: "job"; id: number };
 
 const scope = self as unknown as {
   onmessage: (event: MessageEvent<DevelopOrder>) => void;
@@ -251,7 +251,7 @@ async function develop({ id, roll, picture, width, height, rough, reading, head,
   const started = performance.now();
   const scene = scenes.find((item) => item.width === width && item.height === height);
   if (!scene) throw new Error("No backdrop for this size");
-  const full = { data: new Uint8ClampedArray(picture), width, height };
+  const full = new ImageData(new Uint8ClampedArray(picture), width, height);
   let alpha: Float32Array | null = null;
   if (!quick) {
     alpha = await fineEdge(full, rough, reading).catch(() => {
@@ -262,9 +262,8 @@ async function develop({ id, roll, picture, width, height, rough, reading, head,
   alpha ??= quickEdge(rough, ROUGH, full, 255);
   calm(alpha, full, roll);
   liftOut(full, alpha);
-  shiftRoom(scene, head);
-  stand(full, scene, reading, full.data);
-  scope.postMessage({ id, picture, time: performance.now() - started }, [picture]);
+  const flipped = standBoth(full, scene, reading, head).flipped.data.buffer as ArrayBuffer;
+  scope.postMessage({ id, picture, flipped, time: performance.now() - started }, [picture, flipped]);
 }
 
 // The runtime takes one picture at a time.

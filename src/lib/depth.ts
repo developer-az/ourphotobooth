@@ -1,4 +1,5 @@
-import type { Picture } from "./cutout";
+import { mirrored, type Picture } from "./cutout";
+import { stand, type Reading, type Scene } from "./light";
 
 /** Where the visitor's head is: -1 to 1 across the picture and down it. The middle is 0. */
 export type Head = [x: number, y: number];
@@ -98,4 +99,20 @@ export function findHead(mask: Float32Array, size: number): Head {
   if (top < 0) return [0, 0];
   const limit = (v: number) => Math.max(-1, Math.min(1, v));
   return [limit((across / sum / size) * 2 - 1), limit((top / size - 0.2) * 2)];
+}
+
+/** A finished photo, and the one for a visitor who flips it. */
+export interface Pair {
+  picture: ImageData;
+  /** Only the visitor is turned around. The room, its lettering and its lamps stay, so shadow and light are worked out again. */
+  flipped?: ImageData;
+}
+
+/** Stands a cut-out visitor in the room, both ways round. The cut is used up. */
+export function standBoth(cut: ImageData, scene: Scene & { deep: Deep }, reading: Reading, head: Head): Required<Pair> {
+  shiftRoom(scene, head);
+  const flipped = mirrored(cut);
+  stand(flipped, scene, reading, flipped.data);
+  stand(cut, scene, reading, cut.data);
+  return { picture: cut, flipped };
 }

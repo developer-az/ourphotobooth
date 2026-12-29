@@ -191,10 +191,6 @@
   margin-right: 4px;
 }
 
-.tones[data-flip] canvas {
-  transform: scaleX(-1);
-}
-
 .foot {
   display: grid;
   grid-template-columns: auto 1fr;

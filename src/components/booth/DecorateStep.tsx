@@ -5,7 +5,7 @@ import { applyFilter, FILTERS } from "@/lib/filters";
 import { FINISHES } from "@/lib/finishes";
 import { isStrip, type Layout } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
-import { developed, PLACES, shrink, type Shot } from "@/lib/shots";
+import { developed, facing, PLACES, shrink, type Shot } from "@/lib/shots";
 import { freeSpot, stickerBox, STICKERS, stickerScale, type PlacedSticker } from "@/lib/stickers";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
@@ -34,16 +34,16 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
   const [selected, setSelected] = useState<number | null>(null);
   const table = useRef<HTMLElement>(null);
   const nextKey = useRef(design.stickers.reduce((max, sticker) => Math.max(max, sticker.key), 0) + 1);
-  const { filter } = design;
+  const { filter, flip } = design;
   const ids = shots.map((shot) => shot.id).join();
   // `ids` stands in for the array, which is rebuilt on every render of the visit.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const photos = useMemo(() => shots.map((shot) => developed(shot.still, filter)), [ids, filter]);
+  const photos = useMemo(() => shots.map((shot) => developed(facing(shot, flip), filter)), [ids, filter, flip]);
   const samples = useMemo(() => {
-    const small = shrink(shots[0].still, 150);
+    const small = shrink(facing(shots[0], flip), 150);
     return FILTERS.map((item) => ({ ...item, image: applyFilter(small, item.id) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids]);
+  }, [ids, flip]);
 
   /** Where the visitors are on the print, which a flip turns around as well. */
   const people = shots.map(({ person }) => (design.flip ? person?.map((_, i) => person[i - (i % PLACES) + PLACES - 1 - (i % PLACES)]) : person));
@@ -102,7 +102,7 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
 
           <div className={styles.panel}>
             {tool === "tone" && (<>
-              <div className={styles.tones} data-flip={design.flip || undefined}>
+              <div className={styles.tones}>
                 {samples.map((item) => (
                   <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => set({ filter: item.id })}>
                     <span className={styles.toneArt}><ShotThumb image={item.image} /></span>
@@ -113,7 +113,7 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
               </div>
               <label className={`${styles.check} ${styles.flip}`}>
                 <input type="checkbox" checked={design.flip} onChange={(event) => set({ flip: event.target.checked })} />
-                <span><span lang="ko">좌우반전</span> Flip the photos, so writing on clothes reads the right way</span>
+                <span><span lang="ko">좌우반전</span> Turn yourself around, so writing on clothes reads the right way</span>
               </label>
             </>)}
             {tool === "frame" && (

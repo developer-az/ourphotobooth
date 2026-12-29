@@ -2,7 +2,7 @@ import type { GifJob } from "./gif.worker";
 import { isStrip, type Layout } from "./layouts";
 import { loadPrintFonts, renderPrint, renderSheet, type Design } from "./print";
 import { context, makeCanvas } from "./random";
-import { developed, movingScale, shrink, type Shot } from "./shots";
+import { developed, facing, movingScale, shrink, type Shot } from "./shots";
 import { loadStickerImages } from "./stickers";
 
 export type FileKind = "png" | "jpg" | "gif";
@@ -17,7 +17,7 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {
 
 export async function exportStill(kind: "png" | "jpg", layout: Layout, design: Design, shots: Shot[], date: Date, sheet: boolean) {
   await Promise.all([loadPrintFonts(design.caption), loadStickerImages()]);
-  const photos = shots.map((shot) => developed(shot.still, design.filter));
+  const photos = shots.map((shot) => developed(facing(shot, design.flip), design.filter));
   const pair = sheet && isStrip(layout);
   const canvas = makeCanvas(layout.width * (pair ? 2 : 1), layout.height);
   (pair ? renderSheet : renderPrint)(context(canvas), layout, design, photos, date, 1);
@@ -34,7 +34,7 @@ export async function exportGif(layout: Layout, design: Design, shots: Shot[], b
   const scale = movingScale(layout);
   const canvas = makeCanvas(layout.width * scale, layout.height * scale);
   const ctx = context(canvas, { willReadFrequently: true });
-  const rolls = shots.map((shot, i) => [...before[i], shot.still]);
+  const rolls = shots.map((shot, i) => [...before[i], facing(shot, design.flip)]);
   const count = Math.max(2, ...rolls.map((roll) => roll.length));
   const frames: ArrayBuffer[] = [];
   for (let f = 0; f < count; f++) {

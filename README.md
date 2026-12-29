@@ -11,7 +11,7 @@ Everything happens on the visitor's device. Camera pictures are never uploaded, 
 3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
 4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
-6. **Decorate.** Tone filters, a flip that turns the photos the other way round so writing on clothes can be read, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
+6. **Decorate.** Tone filters, a flip that turns the visitors around, so writing on their clothes can be read, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
 7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet, and the preview shows that sheet when you choose it. Phones use the share sheet, so prints can go straight to Photos.
 
 The browser's Back button goes one step back. Once there is a cut, leaving the visit asks first, because the photos only exist on that page.
@@ -50,6 +50,7 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 - **Backdrops are optional.** If the person model fails to load or runs too slowly, the booth says so and keeps shooting with the real room behind the visitor.
 - **The booths are 3D rooms.** Each is modelled at true size and path traced once, in advance. `scripts/rooms` holds the models and every step. The site only loads finished pictures: a 360 degree view for the Booth step, and the booth camera's view with a depth map for the Shoot step. Only the chosen booth's large files load, about 0.2 to 0.6 MB on a phone and 0.4 to 1.1 MB on a computer.
 - **The background has depth.** `depth.ts` shifts near things more than far ones as the visitor's head moves, a few pixels and slowly. Each photo and GIF frame remembers the head position it was shown with, so it is developed with the same background. It stands still when the visitor asks for reduced motion.
+- **A flip turns only the visitor.** Every photo and GIF frame is finished twice, the second time with the visitor mirrored in front of the same room, with a new shadow and new light. So the lift's floor number always reads correctly. In your own room there is no cut-out, and the whole picture turns.
 - **The 360 view has no library.** `sphere.ts` is one small WebGL shader. Until its picture has loaded, or without WebGL, a still from the same angle stands in.
 - **Other art is drawn in code.** Visitors on sample prints, frames and stickers are canvas or SVG, and so is "my room". The two cats are pixel images.
 

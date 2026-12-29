@@ -162,10 +162,11 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
 
     /** Swaps a cut for the same frame with its finer edge, once that is ready. */
     const develop = async (id: number, take: Take, reading: Reading) => {
-      const still = await darkroom.still(id, take, reading);
-      if (!still || closed) return;
+      const pair = await darkroom.still(id, take, reading);
+      if (!pair || closed) return;
+      const { picture: still, flipped } = pair;
       const thumb = shrink(still, Math.round(cellW / 2));
-      taken.current = taken.current.map((shot) => (shot.id === id ? { ...shot, still, thumb } : shot));
+      taken.current = taken.current.map((shot) => (shot.id === id ? { ...shot, still, flipped, thumb } : shot));
       onShots(taken.current);
     };
 
@@ -186,8 +187,8 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
 
     const snap = (now: number) => {
       const id = taken.current.reduce((max, shot) => Math.max(max, shot.id), 0) + 1;
-      const still = studio.still();
-      const shot: Shot = { id, still, thumb: shrink(still, Math.round(cellW / 2)), person: studio.whereabouts() };
+      const { picture: still, flipped } = studio.still();
+      const shot: Shot = { id, still, flipped, thumb: shrink(still, Math.round(cellW / 2)), person: studio.whereabouts() };
       taken.current = [...taken.current, shot];
       const reading = studio.light();
       darkroom.keep(id, motion.slice(1 - MOTION_KEEP), reading);
