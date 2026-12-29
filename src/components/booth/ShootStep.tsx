@@ -7,6 +7,7 @@ import { CAMERA_HELP, facesVisitor, openCamera, problemFrom, stopCamera, type Ca
 import type { Darkroom } from "@/lib/darkroom";
 import type { Take } from "@/lib/develop.worker";
 import type { Layout } from "@/lib/layouts";
+import { loadRoom } from "@/lib/rooms";
 import { loadSegmenter } from "@/lib/segmenter";
 import type { Reading } from "@/lib/light";
 import { movingScale, shrink, type Shot } from "@/lib/shots";
@@ -116,8 +117,8 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
       if (live) setCutout((now) => (now === "loading" ? state : now));
     };
     const limit = setTimeout(() => settle("failed"), LOAD_LIMIT);
-    loadSegmenter()
-      .then((ready) => {
+    Promise.all([loadSegmenter(), loadRoom(booth)])
+      .then(([ready]) => {
         if (!live) return;
         clearTimeout(limit);
         segmenter.current = ready;
@@ -144,7 +145,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
   useEffect(() => {
     const view = video.current!;
     const run = roll.current;
-    const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, darkroom.open(booth, cellW, cellH, moving), moving);
+    const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, moving);
     let frame = 0;
     let lastTime = -1;
     let nextMotion = 0;
@@ -153,6 +154,10 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
     let reviewing = false;
     let ending: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
+    // A room that does not load is reported by the cut-out above.
+    darkroom.open(booth, cellW, cellH, moving).then((room) => {
+      if (room && !closed) studio.hang(room.full, room.half);
+    }, () => {});
     const pending: Promise<void>[] = [];
 
     /** Swaps a cut for the same frame with its finer edge, once that is ready. */

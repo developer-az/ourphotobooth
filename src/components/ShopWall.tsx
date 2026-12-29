@@ -6,6 +6,7 @@ import type { FinishId } from "@/lib/finishes";
 import { LAYOUTS, type LayoutId } from "@/lib/layouts";
 import { loadPrintFonts, printFonts } from "@/lib/print";
 import { seeded } from "@/lib/random";
+import { loadWalls } from "@/lib/rooms";
 import { samplePrint } from "@/lib/samples";
 import { drawSticker } from "@/lib/stickers";
 import styles from "./ShopWall.module.css";
@@ -200,11 +201,11 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
     };
 
     const observer = new ResizeObserver(() => {
-      if (canvas.dataset.fonts) draw();
+      if (canvas.dataset.loaded) draw();
     });
     observer.observe(canvas);
-    loadPrintFonts().then(() => {
-      canvas.dataset.fonts = "true";
+    Promise.all([loadPrintFonts(), loadWalls(PRINTS.map(([, booth]) => booth))]).then(() => {
+      canvas.dataset.loaded = "true";
       draw();
     });
     return () => {

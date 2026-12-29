@@ -107,7 +107,7 @@ def build():
     my, mz = 0.02, 1.52
     oak = plain("walnut", (0.13, 0.065, 0.032), 0.4, mottled=0.25, coat=0.15)
     box("mirror frame", (L, my - 0.36, mz - 0.44), (L + 0.035, my + 0.36, mz + 0.44), oak, 0.005)
-    box("mirror", (L + 0.03, my - 0.27, mz - 0.35), (L + 0.0365, my + 0.27, mz + 0.35), plain("silver", (0.93, 0.94, 0.94), 0.015, metal=1.0, mottled=0), 0.002)
+    box("mirror", (L + 0.03, my - 0.27, mz - 0.35), (L + 0.0365, my + 0.27, mz + 0.35), plain("silver", (0.93, 0.94, 0.94), 0.004, metal=1.0, mottled=0), 0.002)
     bulb = glow("mirror bulb", (1, 0.72, 0.42), 7.5, seen=0.4)
     for s in (-1, 1):
         for i in range(5):
@@ -138,8 +138,8 @@ def build():
         bpy.context.object.data.materials.append(brass)
     prop("korean_fire_extinguisher_01", (R - 0.16, 1.62, 0.0), 2.6)
     # Reflector board leaning by the wall, and a stool
-    o = box("board", (-0.02, -0.35, 0), (0.0, 0.35, 1.5), plain("foam board", (0.74, 0.74, 0.73), 0.7), 0.002)
-    o.matrix_world = Matrix.Translation((R - 0.17, 0.28, 0.0)) @ Matrix.Rotation(0.09, 4, "Y")
+    o = box("board", (-0.02, -0.25, 0), (0.0, 0.25, 1.4), plain("foam board", (0.74, 0.74, 0.73), 0.7), 0.002)
+    o.matrix_world = Matrix.Translation((R - 0.17, 0.375, 0.0)) @ Matrix.Rotation(0.09, 4, "Y")
     sx, sy = -0.98, -0.42
     turned("seat", [(0.00001, 0.482), (0.10, 0.480), (0.150, 0.474), (0.165, 0.462), (0.166, 0.440), (0.158, 0.430), (0.00001, 0.428)], (sx, sy, 0), plain("black leather", (0.018, 0.018, 0.020), 0.42, bump=0.0004, bump_scale=300), "z", 96)
     for i in range(4):

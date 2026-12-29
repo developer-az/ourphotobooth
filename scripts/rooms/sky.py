@@ -188,7 +188,7 @@ def build():
 
     # ---- left wall: round mirror, peg rail with things to wear, a shelf
     turned("mirror rim", [(0.205, 0), (0.222, 0), (0.224, 0.012), (0.219, 0.018), (0.207, 0.016)], (L, -0.32, 1.52), plain("oak", (0.48, 0.32, 0.18), 0.45, mottled=0.12), "x", 128)
-    disc("mirror", 0.21, 0.010, (L, -0.32, 1.52), plain("silver", (0.93, 0.94, 0.94), 0.015, metal=1.0, mottled=0), "x", 0.003)
+    disc("mirror", 0.21, 0.010, (L, -0.32, 1.52), plain("silver", (0.93, 0.94, 0.94), 0.004, metal=1.0, mottled=0), "x", 0.003)
     oak = Mat("oak board")
     grain_c = oak.image("WoodFloor051", "Color", oak.flat("x", 1.2, math.pi / 2), True)
     oak.set(Base_Color=oak.mix(0.3, grain_c, (0.6, 0.45, 0.3)), Roughness=0.5)

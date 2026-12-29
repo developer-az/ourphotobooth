@@ -141,8 +141,9 @@ def plain(name, colour, rough=0.5, metal=0.0, mottled=0.04, bump=0.0, coat=0.0, 
     m = Mat(name)
     p = m.where()
     n = m.noise(p, 9, 4, 0.6)
+    uneven = 0.07 if rough >= 0.02 else 0  # Anything smoother is a mirror.
     c = m.mix(m.span(n, 0.3, 0.7, 0, 1), tuple(v * (1 - mottled) for v in colour), tuple(min(1, v * (1 + mottled)) for v in colour))
-    m.set(Base_Color=c, Metallic=metal, Roughness=m.span(m.noise(p, 26, 4, 0.65), 0.3, 0.7, max(0.02, rough - 0.07), min(1, rough + 0.07)), Coat_Weight=coat, Coat_Roughness=0.08, Specular_IOR_Level=spec)
+    m.set(Base_Color=c, Metallic=metal, Roughness=m.span(m.noise(p, 26, 4, 0.65), 0.3, 0.7, max(0.02 if uneven else rough, rough - uneven), min(1, rough + uneven)), Coat_Weight=coat, Coat_Roughness=0.08, Specular_IOR_Level=spec)
     if bump:
         m.set(Normal=m.bump(m.noise(p, bump_scale, 2, 0.5), bump))
     return m.mat

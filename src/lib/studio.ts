@@ -1,5 +1,6 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
-import { enlarge, liftOut, quickEdge, shrinkPicture } from "./cutout";
+import { enlarge, liftOut, quickEdge } from "./cutout";
+import { findHead, shiftRoom, type Deep, type Head } from "./depth";
 import type { Take } from "./develop.worker";
 import { readLight, stand, steady, type Reading, type Scene } from "./light";
 import { context, makeCanvas } from "./random";
@@ -14,6 +15,12 @@ const READ_EVERY = 5;
 /** A live frame that takes longer than this, in milliseconds, is lit at half size from then on. Photos never are. */
 const STRAINED = 45;
 
+type Backdrop = Scene & { deep: Deep };
+
+/** Milliseconds the room takes to follow the visitor, and the smallest move it answers to. */
+const FOLLOW = 260;
+const NOTICE = 0.035;
+
 /**
  * Turns camera frames into what the booth sees: cropped to one print cell,
  * mirrored if the camera faces the visitor, and with the visitor standing in the
@@ -24,7 +31,7 @@ export class Studio {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly w: number;
   private readonly h: number;
-  private readonly scene: Scene | null;
+  private scene: Backdrop | null = null;
   private readonly shown: ImageData;
   private readonly frame: HTMLCanvasElement;
   /** The same frame at half size, where the live edge is worked out. */
@@ -35,8 +42,13 @@ export class Studio {
   private reading: Reading | null = null;
   /** The visitor cut out of the last frame, at half size. */
   private lifted: ImageData | null = null;
-  /** The wall at half size, once this device turns out to need an easier live view. */
-  private easy: Scene | null = null;
+  /** The room at half size, and whether this device turned out to need that easier live view. */
+  private half: Backdrop | null = null;
+  private easy = false;
+  private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
+  private head: Head = [0, 0];
+  private goal: Head = [0, 0];
+  private seen = 0;
   private frames = 0;
   private timings: number[] = [];
   private stamp = 0;
@@ -45,8 +57,7 @@ export class Studio {
   mirrored = true;
 
   /** `moving` is the size of a frame of the moving print, as a share of the cell. */
-  constructor(canvas: HTMLCanvasElement, cell: { w: number; h: number }, scene: Scene | null, moving: number) {
-    this.scene = scene;
+  constructor(canvas: HTMLCanvasElement, cell: { w: number; h: number }, moving: number) {
     this.w = canvas.width = Math.round(cell.w);
     this.h = canvas.height = Math.round(cell.h);
     this.ctx = context(canvas);
@@ -55,6 +66,22 @@ export class Studio {
     this.edge = makeCanvas(this.w / 2, this.h / 2);
     this.small = makeCanvas(LOOK, LOOK);
     this.clip = makeCanvas(this.w * moving, this.h * moving);
+  }
+
+  /** Puts the room behind the visitor. Until then the camera's own picture shows. */
+  hang(scene: Backdrop, half: Backdrop) {
+    this.scene = scene;
+    this.half = half;
+  }
+
+  /** Lets the room follow the visitor's head, calmly. A visitor who stands still gets a room that stands still. */
+  private follow(mask: Float32Array) {
+    const now = performance.now();
+    const pull = 1 - Math.exp(-Math.min(200, now - this.seen) / FOLLOW);
+    this.seen = now;
+    const head: Head = this.calm.matches ? [0, 0] : findHead(mask, LOOK);
+    if (Math.hypot(head[0] - this.goal[0], head[1] - this.goal[1]) > NOTICE) this.goal = head;
+    this.head = this.head.map((v, i) => (Math.abs(this.goal[i] - v) < 0.003 ? this.goal[i] : v + (this.goal[i] - v) * pull)) as Head;
   }
 
   /** Crop that is never stretched, mirrored for cameras that face the visitor. Keeps more of the top than the bottom, where faces are. */
@@ -74,7 +101,7 @@ export class Studio {
     const started = performance.now();
     const fctx = context(this.frame, { willReadFrequently: true });
     this.drawVideo(fctx, video, w, h);
-    if (!segmenter || !this.scene) {
+    if (!segmenter || !this.scene || !this.half) {
       this.coverage = null;
       this.previous = null;
       ctx.drawImage(this.frame, 0, 0);
@@ -85,19 +112,21 @@ export class Studio {
     ectx.drawImage(this.frame, 0, 0, ew, eh);
     const picture = ectx.getImageData(0, 0, ew, eh);
     const mask = this.look(segmenter);
+    this.follow(mask);
     const alpha = quickEdge(mask, LOOK, picture);
     if (!this.reading || this.frames++ % READ_EVERY === 0) this.reading = steady(this.reading, readLight(picture, alpha));
     liftOut(picture, alpha);
     this.lifted = picture;
     if (this.easy) {
       const quick = new ImageData(ew, eh);
-      this.coverage = stand(picture, this.easy, this.reading, quick.data);
+      shiftRoom(this.half, this.head);
+      this.coverage = stand(picture, this.half, this.reading, quick.data);
       ectx.putImageData(quick, 0, 0);
       ctx.drawImage(this.edge, 0, 0, w, h);
     } else this.finishView();
     this.timings.push(performance.now() - started);
     if (this.timings.length > 16) this.timings.shift();
-    if (!this.easy && this.pace > STRAINED) this.easy = { ...shrinkPicture(this.scene, ew, eh), light: this.scene.light };
+    if (!this.easy && this.pace > STRAINED) this.easy = true;
   }
 
   /** The picture on screen at full size: smooth along the edge, and the camera's own sharp pixels inside it. */
@@ -105,6 +134,7 @@ export class Studio {
     if (!this.lifted || !this.scene || !this.reading) return;
     const full = context(this.frame).getImageData(0, 0, this.w, this.h);
     enlarge(this.lifted, full);
+    shiftRoom(this.scene, this.head);
     this.coverage = stand(full, this.scene, this.reading, this.shown.data);
     this.ctx.putImageData(this.shown, 0, 0);
   }
@@ -165,6 +195,7 @@ export class Studio {
     }
     return {
       picture: context(from).getImageData(0, 0, from.width, from.height),
+      head: this.head,
       rough: this.previous && new Uint8ClampedArray(this.previous.map((v) => v * 255)),
     };
   }

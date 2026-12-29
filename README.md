@@ -7,7 +7,7 @@ Everything happens on the visitor's device. Camera pictures are never uploaded, 
 ## The visit
 
 1. **Entrance.** The shop wall and the mirror. One way in.
-2. **Booth.** Sky blue, navy, red box, elevator, or your own room without a backdrop.
+2. **Booth.** Sky blue, navy, red box, elevator, or your own room without a backdrop. You stand inside the booth and look around it: drag, use the arrow keys, or on a phone tap once and move it.
 3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
 4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
@@ -39,7 +39,7 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 ## How it works
 
 - **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match. The finer edge, the tone and the frame come afterwards. A slow device lights the live view at half size, never the photo.
-- **One light.** `light.ts` puts the visitor in the booth for the live view, the photos and every GIF frame. It reads the camera's haze, exposure, white balance and grain from the whole room, not from skin. Then it adds the wall's colour along the outline and on pale clothes, the lamp's direction, a shadow on the wall and matching grain. It changes colour and brightness only, never shapes. A room brings a picture and a `RoomLight`; the top of the file describes both. For a rendered room, `measuredLight` makes that from its `room.json`, and `behindVisitor` in `scene.ts` prepares the picture.
+- **One light.** `light.ts` puts the visitor in the booth for the live view, the photos and every GIF frame. It reads the camera's haze, exposure, white balance and grain from the whole room, not from skin. Then it adds the wall's colour along the outline and on pale clothes, the lamp's direction, a shadow on the wall and matching grain. It changes colour and brightness only, never shapes. A room brings a picture and a `RoomLight`; the top of the file describes both. `measuredLight` makes that from what was measured in the 3D room.
 - **Two cut-outs.** The live view uses a small, fast person model whose mask is only 256 pixels wide, so `cutout.ts` redraws its edge from the colours of the camera frame. MODNet, a portrait matting model that sees hair and the gaps between fingers, then redraws the edge of the very same frames in a worker. The live mask checks the result, because MODNet can lose a head in a grainy picture or take a white wall for a white shirt.
 - **Every GIF frame gets the fine edge.** The booth always keeps the last ten small camera frames, a little over a second. `Darkroom` develops the ones that belong to picked cuts, in the background from the pick table on. Where nothing moves between two frames, the edge stays put too.
 - **Slow devices still get everything.** If the frames would take more than 45 seconds, the GIF uses every second one, and beyond 90 seconds the live edge. If MODNet does not load, or the last cuts take more than 8 seconds, the photos keep the live edge. MODNet and its runtime are about 28 MB before compression and load once the live view runs.
@@ -48,7 +48,10 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 - **One print renderer.** `renderPrint` draws the editor preview, the PNG, the JPG and every GIF frame.
 - **Filters are pixel maths.** Safari does not reliably support `ctx.filter`, so nothing uses it.
 - **Backdrops are optional.** If the person model fails to load or runs too slowly, the booth says so and keeps shooting with the real room behind the visitor.
-- **Art is drawn in code.** Booths, prints on the wall, visitors, frames and stickers are canvas or SVG. The only image files are the two pixel cats.
+- **The booths are 3D rooms.** Each is modelled at true size and path traced once, in advance. `scripts/rooms` holds the models and every step. The site only loads finished pictures: a 360 degree view for the Booth step, and the booth camera's view with a depth map for the Shoot step. Only the chosen booth's large files load, about 0.2 to 0.6 MB on a phone and 0.4 to 1.1 MB on a computer.
+- **The background has depth.** `depth.ts` shifts near things more than far ones as the visitor's head moves, a few pixels and slowly. Each photo and GIF frame remembers the head position it was shown with, so it is developed with the same background. It stands still when the visitor asks for reduced motion.
+- **The 360 view has no library.** `sphere.ts` is one small WebGL shader. Until its picture has loaded, or without WebGL, a still from the same angle stands in.
+- **Other art is drawn in code.** Visitors on sample prints, frames and stickers are canvas or SVG, and so is "my room". The two cats are pixel images.
 
 ## Project structure
 
@@ -57,6 +60,8 @@ scripts/copy-mediapipe.mjs   Copies the MediaPipe runtime into public/
 public/mediapipe/            Live person model and its licence
 public/matte/                Model that finishes the photos, and its licence
 public/stickers/             The shop cat
+public/rooms/                Pictures of the four booths, made by scripts/rooms
+scripts/rooms/               The booths as 3D models, and how to render them
 public/licenses.txt          Licence texts of everything in the table below
 src/app/                     Entrance page, booth page, global styles
 src/components/ShopWall.tsx  The wall of prints on the entrance
@@ -64,12 +69,14 @@ src/components/BackGate.tsx  Hears Back before the router does
 src/components/booth/        One component per step, held together by Visit.tsx;
                              useVisitHistory.ts gives every step its own Back entry
 src/lib/
-  booths.ts                  Booth list, backdrops and booth interiors
+  booths.ts                  Booth list, and the drawing of "my room"
+  rooms.ts, rooms/           Loading a booth's pictures, and what was measured in it
+  sphere.ts, depth.ts        The 360 degree view, and the background that shifts
   characters.ts, samples.ts  Drawn visitors for the sample prints
   camera.ts                  Opening the camera, and its error messages
   segmenter.ts, studio.ts    Live person model and live picture
   cutout.ts                  Edge and colour work for the cut-out
-  light.ts, scene.ts         The booth's light on the visitor, and the wall behind
+  light.ts                   The booth's light on the visitor
   darkroom.ts,
   develop.worker.ts          Photos and GIF frames, developed in the background
   layouts.ts, finishes.ts    Print geometry and frame finishes
@@ -90,6 +97,8 @@ The full licence texts are in `public/licenses.txt`, linked from the entrance pa
 | [MODNet](https://github.com/ZHKKKe/MODNet), 16-bit ONNX export from [Xenova/modnet](https://huggingface.co/Xenova/modnet), `public/matte/modnet.onnx` | Cutting the person out of each photo | Apache-2.0, code and models |
 | [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web) 1.31.1 | Running MODNet in the browser | MIT |
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF encoding | MIT |
+| [ambientCG](https://ambientcg.com) surfaces and [Poly Haven](https://polyhaven.com) props, listed in `scripts/rooms/README.md` | Materials and a few objects inside the 3D booths. Only rendered pictures ship | CC0 |
+| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars | Test visitors while building the booths. Nothing of them ships | MIT |
 | Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site | SIL OFL 1.1 |
 
 **Keep `@mediapipe/tasks-vision` pinned to 0.10.35.** From version 1.0.0 the package reports usage metrics to Google. The version used here has no such code. As a second guard, `next.config.ts` sends a Content Security Policy that limits connections, images, media and forms to this site.

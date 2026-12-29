@@ -3,13 +3,14 @@
 Each booth is a real room at true size, path traced in Blender 5.2 LTS (Cycles).
 Run one step at a time with `blender -b --factory-startup --disable-autoexec -P STEP -- ...`:
 
-1. `render.py ROOM booth|sphere WIDTH SAMPLES OUT [guest]`: the booth camera's picture, or 360 degrees from the visitor's eyes. `guest` lets an unseen visitor throw shadow and reflection. `ROOM sphere 1024 256 OUT meter` shows lamps at full strength, for step 3. `ROOM booth 1280 32 OUT depth` writes distance.
-2. `develop.py`: light to picture. Elevator `exposure=0.45`; sky `exposure=0.9 colour=1.1 balance=1.05,1,0.95`. Add `wrap` for a sphere.
+1. `render.py ROOM booth|sphere WIDTH SAMPLES OUT [guest]`: the booth camera's picture, or 360 degrees from the visitor's eyes. `guest` lets an unseen visitor throw shadow and reflection, only to judge the room; the site uses the empty one. `ROOM sphere 1024 256 OUT meter` shows lamps at full strength, for step 3. `ROOM booth 1280 32 OUT depth` writes distance.
+2. `develop.py`: light to picture. Elevator `exposure=0.45`; sky `exposure=0.9 colour=1.1 balance=1.05,1,0.95`; navy `exposure=1.15`; red `exposure=0.55 colour=0.92`. Add `wrap` for a sphere.
 3. `light.py`: the light that reaches the visitor's head, from the `meter` render.
 4. `export.py`: depth picture and `room.json`.
 5. `mock.py`: a cut-out stood in the room using only the exported light. `render.py ... with01` is the true answer to compare it with.
+6. `web.sh`: the files in `public/rooms/ROOM` and `src/lib/rooms/ROOM.json`. Needs `cwebp` and `ffmpeg`.
 
-Final sizes: booth 2560 at 512 samples, sphere 6144 at 288. `proof/` is the small viewer.
+Final sizes: booth 2560 at 512 samples, sphere 6144 at 288. Opening angles for `web.sh`: sky 148, navy 165, red 176, elevator 160, each at -4.
 
 `ROOM_ASSETS` holds the downloads (`acg/NAME`, `ph/NAME`), `ROOM_PEOPLE` the avatars. None of them are in this repository.
 

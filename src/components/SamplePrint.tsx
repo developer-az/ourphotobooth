@@ -5,6 +5,7 @@ import type { BoothId } from "@/lib/booths";
 import type { FinishId } from "@/lib/finishes";
 import { LAYOUTS, type LayoutId } from "@/lib/layouts";
 import { loadPrintFonts } from "@/lib/print";
+import { loadWalls } from "@/lib/rooms";
 import { samplePrint } from "@/lib/samples";
 
 /** A finished example print, drawn by the same renderer as the visitor's own. */
@@ -29,7 +30,7 @@ export default function SamplePrint({ layout, booth, finish, variant, className 
       canvas.height = art.height;
       canvas.getContext("2d")?.drawImage(art, 0, 0);
     };
-    loadPrintFonts().then(() => {
+    Promise.all([loadPrintFonts(), loadWalls([booth])]).then(() => {
       if (live) draw();
     });
     return () => {

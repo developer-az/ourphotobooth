@@ -1,6 +1,7 @@
 import type { Rect } from "./layouts";
 import { context, makeCanvas } from "./random";
-import { paintBackdrop, type BoothId } from "./booths";
+import { plainRoom, type BoothId } from "./booths";
+import { paintWall } from "./rooms";
 
 /** Drawn visitors for the sample prints on the shop wall. Nobody real. */
 type Hair =
@@ -658,7 +659,8 @@ export function samplePhoto(cell: Pick<Rect, "w" | "h">, scale: number, booth: B
   const canvas = makeCanvas(cell.w * scale, cell.h * scale);
   const { width: w, height: h } = canvas;
   const ctx = context(canvas);
-  paintBackdrop(ctx, w, h, booth);
+  if (booth === "own") plainRoom(ctx, w, h);
+  else paintWall(ctx, w, h, booth);
   const tall = h > w;
   const s = (tall ? h / 128 : h / 104) * (party.near ?? 1);
   const layer = makeCanvas(w, h);

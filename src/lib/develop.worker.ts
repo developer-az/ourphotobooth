@@ -1,5 +1,6 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import { followEdges, liftOut, quickEdge, resize, shrinkPicture, type Picture } from "./cutout";
+import { shiftRoom, type Deep, type Head } from "./depth";
 import { boxMean } from "./filters";
 import { stand, type Reading, type Scene } from "./light";
 
@@ -7,6 +8,8 @@ import { stand, type Reading, type Scene } from "./light";
 export interface Take {
   picture: ImageData;
   rough: Uint8ClampedArray<ArrayBuffer> | null;
+  /** The room behind it was drawn for this place of the visitor's head. */
+  head: Head;
 }
 
 export interface DevelopJob {
@@ -18,12 +21,13 @@ export interface DevelopJob {
   height: number;
   rough: Uint8ClampedArray<ArrayBuffer>;
   reading: Reading;
+  head: Head;
   /** Use the live edge: the fine one does not run on this device. */
   quick: boolean;
 }
 
 /** "warm" loads the model ahead of the first photo. */
-export type DevelopOrder = "warm" | { scene: Scene } | DevelopJob;
+export type DevelopOrder = "warm" | { scene: Scene & { deep: Deep } } | DevelopJob;
 export type DevelopReply = { id: number; picture: ArrayBuffer; time: number } | { problem: "model" } | { problem: "job"; id: number };
 
 const scope = self as unknown as {
@@ -234,9 +238,9 @@ function calm(alpha: Float32Array, { data, width: w, height: h }: Picture, roll:
   last = { roll, width: w, data: data.slice(), alpha: alpha.slice() };
 }
 
-const scenes: Scene[] = [];
+const scenes: (Scene & { deep: Deep })[] = [];
 
-async function develop({ id, roll, picture, width, height, rough, reading, quick }: DevelopJob) {
+async function develop({ id, roll, picture, width, height, rough, reading, head, quick }: DevelopJob) {
   // Loading the model says nothing about how fast this device is.
   if (!quick) await model().catch(() => {});
   const started = performance.now();
@@ -253,6 +257,7 @@ async function develop({ id, roll, picture, width, height, rough, reading, quick
   alpha ??= quickEdge(rough, ROUGH, full, 255);
   calm(alpha, full, roll);
   liftOut(full, alpha);
+  shiftRoom(scene, head);
   stand(full, scene, reading, full.data);
   scope.postMessage({ id, picture, time: performance.now() - started }, [picture]);
 }

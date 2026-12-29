@@ -1,8 +1,9 @@
 import type { BoothId } from "./booths";
 import { liftOut, quickEdge } from "./cutout";
+import { shiftRoom, type Deep } from "./depth";
 import type { DevelopJob, DevelopOrder, DevelopReply, Take } from "./develop.worker";
 import { stand, type Reading, type Scene } from "./light";
-import { paintScene } from "./scene";
+import { loadRoom, sceneOf } from "./rooms";
 
 interface Frame extends Take {
   done: boolean;
@@ -35,7 +36,7 @@ export class Darkroom {
   private worker: Worker | null = null;
   private broken = false;
   private quick = false;
-  private scenes: Scene[] = [];
+  private scenes: (Scene & { deep: Deep })[] = [];
   private readonly rolls = new Map<number, Roll>();
   private readonly waiting = new Map<number, (picture: ArrayBuffer | null) => void>();
   private readonly watching = new Set<() => void>();
@@ -45,17 +46,22 @@ export class Darkroom {
   /** Milliseconds one picture takes on this device. */
   private pace = 0;
   private busy = false;
+  private visits = 0;
   private shooting = false;
 
-  /** Paints the booth's wall for photos and for moving frames. Null for the visitor's own room. */
-  open(booth: BoothId, w: number, h: number, moving: number) {
+  /** Fetches the booth and cuts its background to size, for photos and for moving frames. Null for the visitor's own room. */
+  async open(booth: BoothId, w: number, h: number, moving: number) {
     this.shooting = true;
     this.plan = null;
+    const visit = ++this.visits;
     if (booth === "own") return null;
-    this.scenes = [paintScene(Math.round(w), Math.round(h), booth)];
-    if (moving !== 1) this.scenes.push(paintScene(Math.round(w * moving), Math.round(h * moving), booth));
+    const room = await loadRoom(booth);
+    if (visit !== this.visits) return null;
+    const cut = (share: number) => sceneOf(room, Math.round(w * share), Math.round(h * share));
+    const full = cut(1);
+    this.scenes = moving === 1 ? [full] : [full, cut(moving)];
     for (const scene of this.scenes) this.send({ scene });
-    return this.scenes[0];
+    return { full, half: sceneOf(room, Math.floor(full.width / 2), Math.floor(full.height / 2)) };
   }
 
   /** Loads the model, so the first photo does not have to wait for it. */
@@ -108,11 +114,11 @@ export class Darkroom {
     done?.(picture);
   }
 
-  private develop(roll: string, { picture, rough }: Take, reading: Reading, quick: boolean) {
+  private develop(roll: string, { picture, rough, head }: Take, reading: Reading, quick: boolean) {
     return new Promise<ImageData | null>((resolve) => {
       if (this.broken || !rough) return resolve(null);
       const { width, height } = picture;
-      const job: DevelopJob = { id: ++this.count, roll, picture: picture.data.buffer as ArrayBuffer, width, height, rough, reading, quick };
+      const job: DevelopJob = { id: ++this.count, roll, picture: picture.data.buffer as ArrayBuffer, width, height, rough, reading, head, quick };
       this.waiting.set(job.id, (done) => resolve(done && new ImageData(new Uint8ClampedArray(done), width, height)));
       this.send(job);
     });
@@ -177,11 +183,12 @@ export class Darkroom {
   }
 
   /** Without a worker, the page itself develops a frame with the live edge. */
-  private byHand({ picture, rough }: Take, reading: Reading) {
+  private byHand({ picture, rough, head }: Take, reading: Reading) {
     const scene = this.scenes.find((item) => item.width === picture.width && item.height === picture.height);
     if (!scene || !rough) return picture;
     const alpha = quickEdge(rough, Math.sqrt(rough.length), picture, 255);
     liftOut(picture, alpha);
+    shiftRoom(scene, head);
     stand(picture, scene, reading, picture.data);
     return picture;
   }

@@ -1,4 +1,3 @@
-import type { BoothId } from "./booths";
 import type { Picture } from "./cutout";
 import { boxMean } from "./filters";
 import { seeded } from "./random";
@@ -13,12 +12,12 @@ import { seeded } from "./random";
  *    the size of the photo. See `Scene`. Everything about colour is read from
  *    its pixels: which wall is next to which side of the visitor, what the
  *    walls reflect on white clothes, how dark the corners are. So the picture
- *    should be plain sRGB as it is meant to be seen, without a visitor's shadow
- *    and without camera grain. Both are added here. Lettering in it turns
+ *    should be plain sRGB as it is meant to be seen, without camera grain. That
+ *    is added here, and so is the visitor's shadow, which has to follow them.
+ *    So the picture is of an empty room. Lettering in it turns
  *    backwards when a visitor flips the photo, so it is better left out.
- * 2. A `RoomLight`: what cannot be read from the picture. One entry in
- *    `ROOM_LIGHTS`, or the `light` of a `Scene` made elsewhere. A rendered room
- *    has measured its light: `measuredLight` turns its `room.json` into one.
+ * 2. A `RoomLight`: what cannot be read from the picture. The rooms have
+ *    measured it: `measuredLight` turns the numbers in `rooms/ID.json` into one.
  *
  * Nothing else is tuned per room.
  *
@@ -94,13 +93,6 @@ export function measuredLight({ camera, inverseDepth, light: { sh, key, ambient 
     sh,
   };
 }
-
-export const ROOM_LIGHTS: Record<Exclude<BoothId, "own">, RoomLight> = {
-  sky: { direction: [-0.4, -0.5, 0.8], colour: [0.99, 0.992, 1], softness: 0.7, ambient: { colour: [0.72, 0.85, 1], amount: 0.55 }, brightness: 0.85, wall: 0.8 },
-  navy: { direction: [-0.4, -0.5, 0.8], colour: [1, 0.996, 1], softness: 0.65, ambient: { colour: [0.72, 0.78, 1], amount: 0.42 }, brightness: 0.7, wall: 0.8 },
-  red: { direction: [-0.35, -0.6, 0.7], colour: [1, 0.975, 0.95], softness: 0.5, ambient: { colour: [1, 0.55, 0.55], amount: 0.36 }, brightness: 0.5, wall: 0.5 },
-  elevator: { direction: [0, -0.9, 0.45], colour: [0.985, 0.995, 1], softness: 0.6, ambient: { colour: [0.94, 0.97, 1], amount: 0.42 }, brightness: 0.55, wall: 0.6 },
-};
 
 /** The wall behind the visitor, ready to be stood in front of. */
 export interface Scene extends Picture {
