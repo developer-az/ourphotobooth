@@ -5,15 +5,26 @@
   outline: none;
 }
 
-/* Bare paper and the table around it. A second finger may land here too. */
+/* Bare paper, and the table beside it. A second finger may land here too. */
 .paper {
   position: absolute;
-  inset: 0 -400px;
+  inset: 0;
   touch-action: pan-y;
+}
+
+.beside {
+  inset: 0 -400px;
 }
 
 .paper[data-on] {
   touch-action: none;
+}
+
+/* A strip on a sideways phone scrolls in its table, also while a sticker is selected. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .beside[data-on] {
+    touch-action: pan-y;
+  }
 }
 
 .sticker {

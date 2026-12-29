@@ -346,6 +346,8 @@
 /* A phone on its side: print left, tools right, both the full height. */
 @media (max-height: 520px) and (orientation: landscape) {
   .page {
+    /* Exactly the screen: the strip scrolls inside its table and the buttons stay in view. */
+    flex: none;
     grid-template-columns: minmax(0, 1fr) minmax(300px, 46%);
     grid-template-rows: minmax(0, 1fr);
     height: calc(100dvh - 44px);

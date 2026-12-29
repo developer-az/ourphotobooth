@@ -499,13 +499,7 @@ function paperStudio(ctx: Ctx, w: number, h: number, booth: "sky" | "navy") {
   }
   ctx.fillStyle = linear(ctx, px, 0, px + pw, 0, [[0, "rgba(10,20,60,.2)"], [0.09, "rgba(10,20,60,0)"], [0.9, "rgba(10,20,60,0)"], [1, "rgba(10,20,60,.26)"]]);
   ctx.fillRect(0, 0, w, foot);
-  // Long, faint waves in the paper and one soft crease where people step on it.
-  for (let i = 0; i < 9; i++) {
-    const x = px + pw * (0.06 + (i / 9) * 0.92 + (rand() - 0.5) * 0.05);
-    const wide = pw * (0.02 + rand() * 0.05);
-    ctx.fillStyle = linear(ctx, x - wide, 0, x + wide, 0, [[0, "rgba(255,255,255,0)"], [0.35, `rgba(255,255,255,${0.01 + rand() * 0.025})`], [0.65, `rgba(8,18,56,${0.01 + rand() * 0.025})`], [1, "rgba(8,18,56,0)"]]);
-    ctx.fillRect(x - wide, rollY, wide * 2, bend - rollY);
-  }
+  // Seamless, so no folds: only a soft pool of light where people step on it.
   ctx.fillStyle = radial(ctx, cx, front, pw * 0.8, [[0, sky ? "rgba(255,255,255,.34)" : "rgba(120,140,220,.3)"], [1, "rgba(255,255,255,0)"]]);
   ctx.fillRect(0, bend, w, h - bend);
   grain(ctx, w, h, 0.045);

@@ -14,12 +14,14 @@ export function useVisitHistory({ canShow, onShow, mayLeave, onLeaveAsked }: {
   canShow: (step: number) => boolean;
   onShow: (step: number) => void;
   mayLeave: () => boolean;
-  /** Back was pressed on the first step while there is something to lose. */
+  /** The visitor went back past the first step while there is something to lose. */
   onLeaveAsked: () => void;
 }) {
   const at = useRef(0);
   const arrive = useRef<(() => void) | null>(null);
   const leaving = useRef(false);
+  /** On the way back to the step on screen, after a jump out of the visit. */
+  const returning = useRef(false);
   const latest = useRef({ canShow, onShow, mayLeave, onLeaveAsked });
   useEffect(() => {
     latest.current = { canShow, onShow, mayLeave, onLeaveAsked };
@@ -38,11 +40,18 @@ export function useVisitHistory({ canShow, onShow, mayLeave, onLeaveAsked }: {
         // Step back in before the router acts on it, then ask.
         event.stopImmediatePropagation();
         window.history.go(1);
-        latest.current.onLeaveAsked();
+        if (!returning.current) latest.current.onLeaveAsked();
+        returning.current = true;
         return;
       }
       // The page stays the same, so the router has nothing to do.
       event.stopImmediatePropagation();
+      if (returning.current && step !== at.current) {
+        // The jump skipped a few steps, so this is only the first one. Nothing on screen changes.
+        window.history.go(at.current - step);
+        return;
+      }
+      returning.current = false;
       if (step === at.current) return;
       if (step > at.current && !latest.current.canShow(step)) {
         window.history.go(at.current - step);
@@ -72,7 +81,7 @@ export function useVisitHistory({ canShow, onShow, mayLeave, onLeaveAsked }: {
 
   const leave = useCallback(() => {
     leaving.current = true;
-    window.history.back();
+    window.history.go(-at.current - 1);
   }, []);
 
   return { go, leave };
