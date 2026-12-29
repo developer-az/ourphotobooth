@@ -1,14 +1,14 @@
-import { LAYOUTS, type LayoutId, type Rect } from "./layouts";
-import { even, fibres, inflate, noise, paper, smear, steel, surface, toBox } from "./materials";
+import { isStrip, LAYOUTS, type Layout, type LayoutId, type Rect } from "./layouts";
+import { even, fibres, field, inflate, noise, paper, steel, surface, toBox } from "./materials";
 import { context, makeCanvas, seeded } from "./random";
-import { drawMark, drawSeal, type MarkId } from "./wordmark";
+import { drawName, drawSeal } from "./wordmark";
 
 /**
  * The frame collection. A frame is more than a colour: each has its own photo
  * sizes, material, and places for the name, the date, the caption and the code.
- * Not used by the app yet.
+ * Everything is in print pixels, 300 to the inch.
  */
-export type FrameId = "studio" | "gallery" | "lift" | "film" | "ticket" | "hanji" | "belt" | "snow" | "jelly";
+export type FrameId = "studio" | "gallery" | "lift" | "film" | "hanji" | "snow" | "jelly" | "ticket";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -26,7 +26,6 @@ export interface Words {
   date: Date | null;
   /** Rows of "0" and "1", or null for no code. */
   code: string[] | null;
-  mark: MarkId;
   fonts: Fonts;
 }
 
@@ -46,14 +45,15 @@ export interface Frame {
   id: FrameId;
   name: string;
   korean: string;
-  /** Booths it was made for, best first. */
-  booths: ("sky" | "navy" | "red" | "elevator" | "own")[];
+  /** What the visitors on the sample prints wrote. */
+  sample: string;
   plan: (id: LayoutId) => Plan;
+  /** Rounding of the photo corners. */
   radius?: (plan: Plan) => number;
-  /** The material, under the photos. Drawn once per layout. */
-  under: (plan: Plan) => HTMLCanvasElement;
-  /** What lies on top of the photos: shadows, snow, a belt. Drawn once per layout. */
-  over?: (plan: Plan) => HTMLCanvasElement;
+  /** The material, under the photos. `k` is output pixels per print pixel. See `sheets.ts`, which keeps them. */
+  under: (plan: Plan, k: number) => HTMLCanvasElement;
+  /** What lies on top of the photos: shadows, fibres, snow. */
+  over?: (plan: Plan, k: number) => HTMLCanvasElement;
   words: (ctx: Ctx, plan: Plan, words: Words) => void;
 }
 
@@ -63,26 +63,27 @@ const day = (d: Date, dot = ".") => [d.getFullYear(), two(d.getMonth() + 1), two
 interface Edges { l: number; t: number; r: number; b: number; gx: number; gy: number }
 
 function plan(id: LayoutId, { l, t, r, b, gx, gy }: Edges): Plan {
-  const { width, height } = LAYOUTS[id];
-  const strip = width === 600;
-  const cols = strip ? 1 : 2;
-  const rows = { card4: 2, strip4: 4, strip3: 3, card6: 3 }[id];
+  const { width, height, cols, rows } = LAYOUTS[id];
+  const strip = isStrip(LAYOUTS[id]);
   const w = (width - l - r - gx * (cols - 1)) / cols;
   const h = (height - t - b - gy * (rows - 1)) / rows;
   const cells = Array.from({ length: cols * rows }, (_, i) => ({ x: l + (i % cols) * (w + gx), y: t + Math.floor(i / cols) * (h + gy), w, h }));
   return { w: width, h: height, strip, id, cells, cols, rows, foot: height - b };
 }
 
-function layer({ w, h }: Plan) {
-  const canvas = makeCanvas(w, h);
-  return { canvas, ctx: context(canvas) };
+/** Draws on a canvas of `k` output pixels per print pixel, in print pixels. */
+function on(canvas: HTMLCanvasElement, k: number) {
+  const ctx = context(canvas);
+  ctx.scale(k, k);
+  return ctx;
+}
+
+function layer({ w, h }: Plan, k: number) {
+  const canvas = makeCanvas(w * k, h * k);
+  return { canvas, ctx: on(canvas, k) };
 }
 
 /* ---------- Words ---------- */
-
-const spaced = (ctx: Ctx, px: number) => {
-  ctx.letterSpacing = `${px}px`;
-};
 
 /** Where a caption breaks best: at a space, else in the middle. */
 function halves(text: string) {
@@ -99,26 +100,32 @@ interface Line {
   /** Room for the text. A long caption first takes a second line, then gets smaller. */
   width: number;
   lines?: number;
-  align?: CanvasTextAlign;
+  align?: "left" | "center" | "right";
   track?: number;
 }
 
 /** Writes the text with its first baseline at `y` and returns how far down it went. */
 function write(ctx: Ctx, text: string, x: number, y: number, { font, weight = 400, size, width, lines = 1, align = "left", track = 0 }: Line) {
   ctx.save();
-  ctx.textAlign = align;
   ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
   const set = (px: number) => {
     ctx.font = `${weight} ${px}px ${font}`;
-    spaced(ctx, track * px);
   };
   set(size);
-  const wide = (part: string) => ctx.measureText(part).width;
-  const rows = lines > 1 && wide(text) > width ? halves(text) : [text];
-  const most = Math.max(...rows.map(wide));
+  // Only dates and numbers are tracked. Set letter by letter, because not every browser knows `letterSpacing`.
+  const wide = (part: string, px: number) => (track ? [...part].reduce((sum, c) => sum + ctx.measureText(c).width + track * px, 0) : ctx.measureText(part).width);
+  const rows = lines > 1 && wide(text, size) > width ? halves(text) : [text];
+  const most = Math.max(...rows.map((row) => wide(row, size)));
   const px = most > width ? (size * width) / most : size;
   set(px);
-  rows.forEach((row, i) => ctx.fillText(row, x, y + i * px * 1.38));
+  rows.forEach((row, i) => {
+    let at = x - (align === "left" ? 0 : align === "center" ? wide(row, px) / 2 : wide(row, px));
+    for (const part of track ? row : [row]) {
+      ctx.fillText(part, at, y + i * px * 1.38);
+      if (track) at += ctx.measureText(part).width + track * px;
+    }
+  });
   ctx.restore();
   return (rows.length - 1) * px * 1.38;
 }
@@ -139,14 +146,14 @@ function drawCode(ctx: Ctx, code: string[], x: number, y: number, module: number
   });
 }
 
-/* ---------- 1. Studio: soft white cotton card with a pressed plate mark ---------- */
+/* ---------- Studio: soft white cotton card with a pressed plate mark ---------- */
 
 const studio: Frame = {
-  id: "studio", name: "Studio white", korean: "스튜디오", booths: ["sky", "own"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600 ? { l: 38, t: 38, r: 38, b: 158, gx: 0, gy: 12 } : { l: 60, t: 60, r: 60, b: 176, gx: 14, gy: 14 }),
-  under(p) {
-    const sheet = paper(p.w, p.h, { colour: "#f7f6f2", seed: 11, tooth: 1.35, cloud: 0.7 });
-    const ctx = context(sheet);
+  id: "studio", name: "Studio white", korean: "스튜디오", sample: "봄보다 먼저 온 우리",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id]) ? { l: 38, t: 38, r: 38, b: 158, gx: 0, gy: 12 } : { l: 60, t: 60, r: 60, b: 176, gx: 14, gy: 14 }),
+  under(p, k) {
+    const sheet = paper(p.w, p.h, k, { colour: "#f7f6f2", seed: 11, tooth: 1.35, cloud: 0.7 });
+    const ctx = on(sheet, k);
     // The plate pressed the paper down a hair around the pictures.
     const [first] = p.cells;
     const out = p.strip ? 11 : 16;
@@ -158,8 +165,8 @@ const studio: Frame = {
     ctx.save();
     ctx.clip();
     // A step of a tenth of a millimetre: shade under the top and left edge, light on the other two.
-    for (let k = 0; k < 5; k++) {
-      ctx.lineWidth = 2 + k * 2;
+    for (let step = 0; step < 5; step++) {
+      ctx.lineWidth = 2 + step * 2;
       ctx.strokeStyle = "rgba(92,84,68,.055)";
       ctx.beginPath();
       ctx.moveTo(box[0], box[1] + box[3]);
@@ -176,7 +183,7 @@ const studio: Frame = {
     ctx.restore();
     return sheet;
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     const l = p.cells[0].x;
     const r = p.w - l;
     const room = p.h - p.foot;
@@ -188,19 +195,19 @@ const studio: Frame = {
     if (code) drawCode(ctx, code, r - codeSize, p.foot + (room + 14 - codeSize) / 2, 3, ink);
     ctx.fillStyle = ink;
     if (caption) write(ctx, caption, l, p.foot + room * 0.44, { font: fonts.serif, size: p.strip ? 29 : 37, width: right - l });
-    drawMark(ctx, mark, { x: l, y: base, width: p.strip ? 176 : 226 });
+    drawName(ctx, { x: l, y: base, width: p.strip ? 176 : 226 });
     ctx.fillStyle = "#6d727a";
     if (date) write(ctx, day(date), right, base, { font: fonts.sans, size: p.strip ? 19 : 22, width: 200, align: "right", track: 0.08 });
   },
 };
 
-/* ---------- 2. Gallery: pictures hung high on black, with a label below ---------- */
+/* ---------- Gallery: pictures hung high on black, with a label below ---------- */
 
 const gallery: Frame = {
-  id: "gallery", name: "Gallery black", korean: "갤러리", booths: ["navy", "red", "elevator"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600 ? { l: 50, t: 50, r: 50, b: id === "strip3" ? 330 : 290, gx: 0, gy: 5 } : { l: 92, t: 92, r: 92, b: 300, gx: 5, gy: 5 }),
-  under: (p) => paper(p.w, p.h, { colour: "#131315", seed: 21, tooth: 1, cloud: 0.6 }),
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  id: "gallery", name: "Gallery black", korean: "갤러리", sample: "the year we met",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id]) ? { l: 50, t: 50, r: 50, b: id === "strip3" ? 330 : 290, gx: 0, gy: 5 } : { l: 92, t: 92, r: 92, b: 300, gx: 5, gy: 5 }),
+  under: (p, k) => paper(p.w, p.h, k, { colour: "#131315", seed: 21, tooth: 1, cloud: 0.6 }),
+  words(ctx, p, { caption, date, code, fonts }) {
     const l = p.cells[0].x;
     const r = p.w - l;
     const pale = "#eceae4";
@@ -212,12 +219,12 @@ const gallery: Frame = {
     ctx.fillStyle = "#96958f";
     if (date) write(ctx, day(date, ". "), l, y, { font: fonts.sans, size: p.strip ? 19 : 21, width: 300, track: 0.03 });
     ctx.fillStyle = pale;
-    drawMark(ctx, mark, { x: l, y: p.h - (p.strip ? 54 : 70), width: p.strip ? 168 : 204 });
+    drawName(ctx, { x: l, y: p.h - (p.strip ? 54 : 70), width: p.strip ? 168 : 204 });
     if (code) drawCode(ctx, code, r - 84, p.foot + (p.strip ? 50 : 60), 3, "#131315", "#d9d6cd");
   },
 };
 
-/* ---------- 3. Lift: a brushed steel panel with cut-outs, an engraved name and a floor display ---------- */
+/* ---------- Lift: a brushed steel panel with cut-outs, an engraved name and a floor display ---------- */
 
 const DOTS: Record<string, string> = {
   "0": "01110100011001110101110011000101110", "1": "00100011000010000100001000010001110", "2": "01110100010000100010001000100011111",
@@ -239,11 +246,11 @@ function engrave(ctx: Ctx, draw: () => void) {
 }
 
 const lift: Frame = {
-  id: "lift", name: "Lift steel", korean: "엘리베이터", booths: ["elevator"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600 ? { l: 46, t: 46, r: 46, b: 200, gx: 0, gy: 26 } : { l: 66, t: 66, r: 66, b: 206, gx: 36, gy: 36 }),
-  under(p) {
-    const plate = steel(p.w, p.h, 5);
-    const ctx = context(plate);
+  id: "lift", name: "Lift steel", korean: "엘리베이터", sample: "4층, 우리 넷",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id]) ? { l: 46, t: 46, r: 46, b: 200, gx: 0, gy: 26 } : { l: 66, t: 66, r: 66, b: 206, gx: 36, gy: 36 }),
+  under(p, k) {
+    const plate = steel(p.w, p.h, k, 5);
+    const ctx = on(plate, k);
     // The milled outer edge.
     for (const [x, y, w, h, colour] of [[0, 0, p.w, 3, "rgba(255,255,255,.55)"], [0, 0, 3, p.h, "rgba(255,255,255,.35)"], [0, p.h - 4, p.w, 4, "rgba(16,20,24,.5)"], [p.w - 3, 0, 3, p.h, "rgba(16,20,24,.35)"]] as const) {
       ctx.fillStyle = colour;
@@ -288,8 +295,8 @@ const lift: Frame = {
     }
     return plate;
   },
-  over(p) {
-    const { canvas, ctx } = layer(p);
+  over(p, k) {
+    const { canvas, ctx } = layer(p, k);
     // The plate is two millimetres thick, so it shades the top and left of each picture.
     for (const c of p.cells) {
       ctx.save();
@@ -297,9 +304,10 @@ const lift: Frame = {
       ctx.rect(c.x, c.y, c.w, c.h);
       ctx.clip();
       ctx.shadowColor = "rgba(4,6,9,.85)";
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetX = 4;
-      ctx.shadowOffsetY = 7;
+      // Shadows are measured in output pixels, whatever the scale.
+      ctx.shadowBlur = 16 * k;
+      ctx.shadowOffsetX = 4 * k;
+      ctx.shadowOffsetY = 7 * k;
       ctx.lineWidth = 8;
       ctx.strokeStyle = "#0b0d10";
       ctx.strokeRect(c.x - 4.5, c.y - 4.5, c.w + 9, c.h + 9);
@@ -307,7 +315,7 @@ const lift: Frame = {
     }
     return canvas;
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     const l = p.cells[0].x;
     const r = p.w - l;
     const mid = p.foot + (p.h - p.foot) / 2;
@@ -329,14 +337,15 @@ const lift: Frame = {
       ctx.roundRect(x - 3, y - 4, w + 6, h + 6, 6);
       ctx.fill();
       ctx.save();
+      const glow = 7 * ctx.getTransform().a;
       [...text].forEach((ch, i) => {
         for (let k = 0; k < 35; k++) {
-          const on = DOTS[ch][k] === "1";
+          const lit = DOTS[ch][k] === "1";
           const cx = x + dot * 3.5 + i * dot * 6 + (k % 5) * dot;
           const cy = y + dot * 3.5 + Math.floor(k / 5) * dot;
-          ctx.fillStyle = on ? "#cfe4ff" : "rgba(120,150,190,.1)";
-          ctx.shadowColor = on ? "rgba(74,140,255,.95)" : "transparent";
-          ctx.shadowBlur = on ? 7 : 0;
+          ctx.fillStyle = lit ? "#cfe4ff" : "rgba(120,150,190,.1)";
+          ctx.shadowColor = lit ? "rgba(74,140,255,.95)" : "transparent";
+          ctx.shadowBlur = lit ? glow : 0;
           ctx.beginPath();
           ctx.arc(cx, cy, dot * 0.4, 0, 7);
           ctx.fill();
@@ -351,18 +360,18 @@ const lift: Frame = {
       right -= 84 + (p.strip ? 24 : 36);
     }
     engrave(ctx, () => {
-      drawMark(ctx, mark, { x: l, y: mid + (caption ? -4 : 18), width: Math.min(p.strip ? 190 : 270, right - l), weight: p.strip ? 16 : 14 });
+      drawName(ctx, { x: l, y: mid + (caption ? -4 : 18), width: Math.min(p.strip ? 190 : 270, right - l), weight: p.strip ? 16 : 14 });
       if (caption) write(ctx, caption, l, mid + (p.strip ? 40 : 46), { font: fonts.sans, weight: 500, size: p.strip ? 22 : 27, width: right - l, lines: p.strip ? 2 : 1 });
     });
   },
 };
 
-/* ---------- 4. Film: developed negatives on the light table ---------- */
+/* ---------- Film: developed negatives on the light table ---------- */
 
 const film: Frame = {
-  id: "film", name: "Contact film", korean: "필름", booths: ["own", "navy", "red"],
+  id: "film", name: "Contact film", korean: "필름", sample: "roll no. 1",
   plan(id) {
-    if (LAYOUTS[id].width === 600) return plan(id, { l: 88, t: id === "strip4" ? 60 : 80, r: 24, b: id === "strip4" ? 156 : 190, gx: 0, gy: 16 });
+    if (isStrip(LAYOUTS[id])) return plan(id, { l: 88, t: id === "strip4" ? 60 : 80, r: 24, b: id === "strip4" ? 156 : 190, gx: 0, gy: 16 });
     // Every row is its own length of film.
     const rows = id === "card4" ? 2 : 3;
     const band = 56;
@@ -372,13 +381,13 @@ const film: Frame = {
     return { ...p, rows };
   },
   radius: () => 5,
-  under(p) {
-    const glow = paper(p.w, p.h, { colour: "#f3f2ec", seed: 31, tooth: 0.35, cloud: 1.1 });
-    const ctx = context(glow);
+  under(p, k) {
+    const glow = paper(p.w, p.h, k, { colour: "#f3f2ec", seed: 31, tooth: 0.35, cloud: 1.1 });
+    const ctx = on(glow, k);
     const rand = seeded(9);
-    const grain = even(noise(p.w * p.h, 32));
-    const base = surface(p.w, p.h, (i, x, y, out) => {
-      const v = grain[i] * 1.5;
+    const grain = even(noise(Math.round(p.w * k) * Math.round(p.h * k), 32));
+    const base = surface(p.w, p.h, k, (i, x, y, out) => {
+      const v = grain[i] * 1.5 * k;
       out[0] = 27 + v;
       out[1] = 21 + v;
       out[2] = 18 + v;
@@ -395,8 +404,8 @@ const film: Frame = {
     const length = (x: number, y: number, w: number, h: number) => {
       ctx.save();
       ctx.shadowColor = "rgba(60,50,36,.5)";
-      ctx.shadowBlur = 7;
-      ctx.shadowOffsetY = 3;
+      ctx.shadowBlur = 7 * k;
+      ctx.shadowOffsetY = 3 * k;
       ctx.fillStyle = "#1b1512";
       ctx.fillRect(x, y, w, h);
       ctx.restore();
@@ -404,7 +413,7 @@ const film: Frame = {
       ctx.beginPath();
       ctx.rect(x, y, w, h);
       ctx.clip();
-      ctx.drawImage(base, 0, 0);
+      ctx.drawImage(base, 0, 0, p.w, p.h);
       ctx.fillStyle = "rgba(255,214,170,.14)";
       ctx.fillRect(x, y, w, 1.5);
       ctx.fillRect(x, y, 1.5, h);
@@ -426,7 +435,7 @@ const film: Frame = {
     }
     return glow;
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     const amber = "#f0a63c";
     const print = (text: string, x: number, y: number, size = 15) => write(ctx, text, x, y, { font: fonts.mono, weight: 500, size, width: 700, track: 0.1 });
     if (p.strip) {
@@ -442,7 +451,7 @@ const film: Frame = {
       const l = p.cells[0].x;
       const r = p.w - 24;
       const right = r - (code ? 108 : 0);
-      drawMark(ctx, mark, { x: l, y: p.h - 40, width: 178 });
+      drawName(ctx, { x: l, y: p.h - 40, width: 178 });
       if (date) write(ctx, day(date, " "), right, p.h - 40, { font: fonts.mono, weight: 500, size: 18, width: 180, align: "right", track: 0.04 });
       if (caption) write(ctx, caption, l, p.foot + 58, { font: fonts.serif, size: 28, width: right - l });
       if (code) drawCode(ctx, code, r - 84, p.foot + (p.h - p.foot - 75) / 2, 3, "#1b1512", "#ecd9b4");
@@ -457,7 +466,7 @@ const film: Frame = {
     // The label at the foot of the sleeve.
     const y = p.h - 48;
     ctx.fillStyle = "#26211d";
-    drawMark(ctx, mark, { x: 40, y, width: 214 });
+    drawName(ctx, { x: 40, y, width: 214 });
     const right = p.w - 40 - (code ? 96 : 0);
     if (caption) write(ctx, caption, right, y, { font: fonts.serif, size: 34, width: right - 300, align: "right" });
     else if (date) write(ctx, day(date), right, y, { font: fonts.sans, size: 22, width: 300, align: "right", track: 0.08 });
@@ -465,17 +474,17 @@ const film: Frame = {
   },
 };
 
-/* ---------- 5. Ticket: celadon stock, engraved lines, and a stub to tear off ---------- */
+/* ---------- Ticket: celadon stock, engraved lines, and a stub to tear off ---------- */
 
 const STUB = 262;
 
 const ticket: Frame = {
-  id: "ticket", name: "Admission", korean: "입장권", booths: ["sky", "own"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600 ? { l: 34, t: 34, r: 34, b: STUB + 30, gx: 0, gy: 14 } : { l: 48, t: 48, r: 48, b: STUB + 44, gx: 16, gy: 16 }),
+  id: "ticket", name: "Admission", korean: "입장권", sample: "오늘 하루 입장 완료",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id]) ? { l: 34, t: 34, r: 34, b: STUB + 30, gx: 0, gy: 14 } : { l: 48, t: 48, r: 48, b: STUB + 44, gx: 16, gy: 16 }),
   radius: () => 10,
-  under(p) {
-    const sheet = paper(p.w, p.h, { colour: "#d3e0d2", seed: 41, tooth: 1.3, cloud: 0.8 });
-    const ctx = context(sheet);
+  under(p, k) {
+    const sheet = paper(p.w, p.h, k, { colour: "#d3e0d2", seed: 41, tooth: 1.3, cloud: 0.8 });
+    const ctx = on(sheet, k);
     const cut = p.h - STUB;
     // Engraved waves, as on old tickets and banknotes.
     ctx.strokeStyle = "rgba(38,92,74,.26)";
@@ -485,10 +494,10 @@ const ticket: Frame = {
       ctx.beginPath();
       ctx.rect(0, top, p.w, bottom - top);
       ctx.clip();
-      for (let k = -8; k < (bottom - top) / 9 + 8; k++) {
+      for (let line = -8; line < (bottom - top) / 9 + 8; line++) {
         ctx.beginPath();
         for (let x = 0; x <= p.w; x += 6) {
-          const y = top + k * 9 + Math.sin(x / 46 + k * 0.21) * 16 * Math.sin(x / 210 + 0.6) + Math.sin(x / 17 - k * 0.33) * 3;
+          const y = top + line * 9 + Math.sin(x / 46 + line * 0.21) * 16 * Math.sin(x / 210 + 0.6) + Math.sin(x / 17 - line * 0.33) * 3;
           ctx.lineTo(x, y);
         }
         ctx.stroke();
@@ -505,7 +514,7 @@ const ticket: Frame = {
     }
     return sheet;
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     const ink = "#1d4a3c";
     const l = p.cells[0].x;
     const r = p.w - l;
@@ -521,8 +530,8 @@ const ticket: Frame = {
       write(ctx, String(date.getFullYear()), right, top + 60, { font: fonts.mono, weight: 500, size: p.strip ? 20 : 23, width: 100, align: "right" });
       write(ctx, "입장권", right, top + (p.strip ? 88 : 92), { font: fonts.sans, weight: 500, size: p.strip ? 19 : 22, width: 160, align: "right", track: 0.04 });
     }
-    if (p.strip) drawMark(ctx, mark, { x: l, y: base + 6, width: 166 });
-    else drawMark(ctx, mark, caption ? { x: r, y: base, width: 214, align: "right" } : { x: l, y: base, width: 214 });
+    if (p.strip) drawName(ctx, { x: l, y: base + 6, width: 166 });
+    else drawName(ctx, caption ? { x: r, y: base, width: 214, align: "right" } : { x: l, y: base, width: 214 });
     if (code) {
       ctx.fillStyle = "#dbe6d9";
       ctx.fillRect(r - 87, top + 32, 99, 99);
@@ -531,22 +540,22 @@ const ticket: Frame = {
   },
 };
 
-/* ---------- 6. Hanji: mulberry paper, an upright caption and a red seal ---------- */
+/* ---------- Hanji: mulberry paper, an upright caption and a red seal ---------- */
 
 const hanji: Frame = {
-  id: "hanji", name: "Hanji", korean: "한지", booths: ["own", "navy", "sky"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600
+  id: "hanji", name: "Hanji", korean: "한지", sample: "겨울밤, 우리 넷",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id])
     ? { l: 34, t: 96, r: 96, b: id === "strip4" ? 190 : 230, gx: 0, gy: 16 }
     : { l: 54, t: 118, r: 140, b: id === "card4" ? 190 : 206, gx: 16, gy: 16 }),
-  under(p) {
-    const sheet = paper(p.w, p.h, { colour: "#e9dcc6", seed: 51, tooth: 1.5, cloud: 3.2 });
-    context(sheet).drawImage(fibres(p.w, p.h, 52, p.strip ? 420 : 840, "#fffaf0", "#8d7350"), 0, 0);
+  under(p, k) {
+    const sheet = paper(p.w, p.h, k, { colour: "#e9dcc6", seed: 51, tooth: 1.5, cloud: 3.2 });
+    on(sheet, k).drawImage(fibres(p.w, p.h, k, 52, p.strip ? 420 : 840, "#fffaf0", "#8d7350"), 0, 0, p.w, p.h);
     return sheet;
   },
-  over(p) {
-    const { canvas, ctx } = layer(p);
+  over(p, k) {
+    const { canvas, ctx } = layer(p, k);
     // Printed on the paper itself: fibres run through the picture, and its edge is a little rough.
-    const hair = fibres(p.w, p.h, 52, p.strip ? 420 : 840, "#fffaf0", "#8d7350");
+    const hair = fibres(p.w, p.h, k, 52, p.strip ? 420 : 840, "#fffaf0", "#8d7350");
     const rand = seeded(53);
     for (const c of p.cells) {
       ctx.save();
@@ -554,7 +563,7 @@ const hanji: Frame = {
       ctx.rect(c.x, c.y, c.w, c.h);
       ctx.clip();
       ctx.globalAlpha = 0.24;
-      ctx.drawImage(hair, 0, 0);
+      ctx.drawImage(hair, 0, 0, p.w, p.h);
       ctx.restore();
       ctx.fillStyle = "#e9dcc6";
       const nibble = (x: number, y: number, along: boolean) => {
@@ -568,7 +577,7 @@ const hanji: Frame = {
     }
     return canvas;
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     const ink = "#33271c";
     const last = p.cells[p.cells.length - 1];
     const side = last.x + last.w;
@@ -605,76 +614,16 @@ const hanji: Frame = {
     drawSeal(ctx, mid - seal / 2, p.foot - sealHeight, seal, "#b3321f", "#f1e4cf");
     ctx.fillStyle = ink;
     const base = p.foot + (p.strip ? 62 : 74);
-    drawMark(ctx, mark, { x: l, y: base, width: p.strip ? 166 : 208 });
+    drawName(ctx, { x: l, y: base, width: p.strip ? 166 : 208 });
     if (date) write(ctx, day(date, ". "), side - (code ? 96 : 0), base, { font: fonts.serif, size: p.strip ? 23 : 28, width: 260, align: "right" });
     if (code) drawCode(ctx, code, side - 75, p.foot + 34, 3, ink);
   },
 };
 
-/* ---------- 7. Belt: pictures to the very edge, held by a red paper band ---------- */
-
-const belt: Frame = {
-  id: "belt", name: "Red belt", korean: "빨간 띠지", booths: ["red", "navy"],
-  plan(id) {
-    const band = BAND[id];
-    const p = plan(id, { l: 0, t: 0, r: 0, b: band.size, gx: 6, gy: 6 });
-    // Rows below the band move down by its height.
-    const cells = p.cells.map((c, i) => (Math.floor(i / p.cols) >= band.after ? { ...c, y: c.y + band.size } : c));
-    return { ...p, cells };
-  },
-  under: (p) => paper(p.w, p.h, { colour: "#7f1219", seed: 61, tooth: 1 }),
-  over(p) {
-    const { canvas, ctx } = layer(p);
-    const { y, size } = bandOf(p);
-    ctx.save();
-    ctx.shadowColor = "rgba(20,0,2,.75)";
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetY = 5;
-    ctx.fillStyle = "#7f1219";
-    ctx.fillRect(-40, y, p.w + 80, size);
-    ctx.restore();
-    ctx.drawImage(paper(p.w, size, { colour: "#a3141f", seed: 62, tooth: 1.5, cloud: 1.2, linen: [6, 4.2] }), 0, y);
-    // The cut edges of the band.
-    ctx.fillStyle = "rgba(255,190,180,.35)";
-    ctx.fillRect(0, y, p.w, 1.5);
-    ctx.fillStyle = "rgba(40,0,4,.5)";
-    ctx.fillRect(0, y + size - 2, p.w, 2);
-    return canvas;
-  },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
-    const { y, size } = bandOf(p);
-    const l = p.strip ? 34 : 56;
-    const r = p.w - l;
-    const pale = "#f8e3d8";
-    const mid = y + size / 2;
-    const right = r - (code ? 122 : 0);
-    if (code) drawCode(ctx, code, r - 84, mid - 37.5, 3, "#6c0d14", "#f3d6c9");
-    ctx.fillStyle = pale;
-    if (p.strip) {
-      drawMark(ctx, mark, { x: l, y: mid + (caption ? 44 : 14), width: 196 });
-      if (caption) write(ctx, caption, l, mid - 14, { font: fonts.serif, size: 32, width: right - l });
-      if (date) write(ctx, day(date), right, mid + (caption ? 44 : 14), { font: fonts.sans, size: 19, width: 170, align: "right", track: 0.06 });
-      return;
-    }
-    drawMark(ctx, mark, { x: l, y: mid + 16, width: 300 });
-    if (caption) write(ctx, caption, right, mid + (date ? -4 : 13), { font: fonts.serif, size: 40, width: right - l - 350, align: "right" });
-    if (date) write(ctx, day(date), right, mid + (caption ? 44 : 14), { font: fonts.sans, size: 22, width: 300, align: "right", track: 0.08 });
-  },
-};
-
-const BAND: Record<LayoutId, { size: number; after: number }> = {
-  card4: { size: 188, after: 1 }, card6: { size: 192, after: 2 }, strip4: { size: 156, after: 2 }, strip3: { size: 160, after: 2 },
-};
-
-function bandOf(p: Plan) {
-  const { size, after } = BAND[p.id];
-  return { y: p.cells[after * p.cols].y - size, size };
-}
-
-/* ---------- 8. First snow: windows on a winter night ---------- */
+/* ---------- First snow: windows on a winter night ---------- */
 
 /** Snow that settled on a ledge from `x0` to `x1`, deepest off centre. */
-function drift(ctx: Ctx, x0: number, x1: number, y: number, deep: number, seed: number) {
+function drift(ctx: Ctx, k: number, x0: number, x1: number, y: number, deep: number, seed: number) {
   const rand = seeded(seed);
   const a = rand() * 6;
   const b = rand() * 6;
@@ -692,8 +641,8 @@ function drift(ctx: Ctx, x0: number, x1: number, y: number, deep: number, seed: 
   };
   ctx.save();
   ctx.shadowColor = "rgba(8,14,34,.4)";
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 1;
+  ctx.shadowBlur = 8 * k;
+  ctx.shadowOffsetY = k;
   shape(0);
   ctx.fillStyle = "#f5f8fd";
   ctx.fill();
@@ -702,8 +651,8 @@ function drift(ctx: Ctx, x0: number, x1: number, y: number, deep: number, seed: 
   ctx.save();
   shape(0);
   ctx.clip();
-  for (let k = 1; k <= 6; k++) {
-    shape(deep * 0.13 * k + 3);
+  for (let step = 1; step <= 6; step++) {
+    shape(deep * 0.13 * step + 3);
     ctx.fillStyle = "rgba(108,136,190,.095)";
     ctx.fill();
   }
@@ -711,11 +660,11 @@ function drift(ctx: Ctx, x0: number, x1: number, y: number, deep: number, seed: 
 }
 
 const snow: Frame = {
-  id: "snow", name: "First snow", korean: "첫눈", booths: ["navy", "sky"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600 ? { l: 42, t: 126, r: 42, b: 130, gx: 0, gy: 32 } : { l: 64, t: 166, r: 64, b: 140, gx: 40, gy: 46 }),
-  under(p) {
-    const sky = paper(p.w, p.h, { colour: "#1d2b4d", seed: 71, tooth: 1.1, cloud: 2.4 });
-    const ctx = context(sky);
+  id: "snow", name: "First snow", korean: "첫눈", sample: "첫눈 오는 날 만나",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id]) ? { l: 42, t: 126, r: 42, b: 130, gx: 0, gy: 32 } : { l: 64, t: 166, r: 64, b: 140, gx: 40, gy: 46 }),
+  under(p, k) {
+    const sky = paper(p.w, p.h, k, { colour: "#1d2b4d", seed: 71, tooth: 1.1, cloud: 2.4 });
+    const ctx = on(sky, k);
     const rand = seeded(72);
     const flakes = (count: number, size: number, soft: number, alpha: number) => {
       for (let i = 0; i < count; i++) {
@@ -731,14 +680,14 @@ const snow: Frame = {
         ctx.fill();
       }
     };
-    const k = p.strip ? 0.5 : 1;
-    flakes(620 * k, 2.4, 0.6, 0.75);
-    flakes(150 * k, 5.5, 0.55, 0.85);
-    flakes(34 * k, 15, 0.35, 0.2);
+    const share = p.strip ? 0.5 : 1;
+    flakes(620 * share, 2.4, 0.6, 0.75);
+    flakes(150 * share, 5.5, 0.55, 0.85);
+    flakes(34 * share, 15, 0.35, 0.2);
     return sky;
   },
-  over(p) {
-    const { canvas, ctx } = layer(p);
+  over(p, k) {
+    const { canvas, ctx } = layer(p, k);
     p.cells.forEach((c, i) => {
       // A thin painted window frame, and what the night left on it.
       ctx.strokeStyle = "#e9edf4";
@@ -747,14 +696,14 @@ const snow: Frame = {
       ctx.strokeStyle = "rgba(12,20,44,.35)";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(c.x + 3, c.y + 3, c.w - 6, c.h - 6);
-      drift(ctx, c.x - 8, c.x + c.w + 8, c.y - 3, p.strip ? 20 : 30, 80 + i);
-      drift(ctx, c.x + 3, c.x + c.w - 3, c.y + c.h - 3, p.strip ? 17 : 28, 90 + i);
+      drift(ctx, k, c.x - 8, c.x + c.w + 8, c.y - 3, p.strip ? 20 : 30, 80 + i);
+      drift(ctx, k, c.x + 3, c.x + c.w - 3, c.y + c.h - 3, p.strip ? 17 : 28, 90 + i);
     });
     return canvas;
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     ctx.fillStyle = "#f2f5fb";
-    drawMark(ctx, mark, { x: p.w / 2, y: p.strip ? 70 : 92, width: p.strip ? 226 : 300, align: "center" });
+    drawName(ctx, { x: p.w / 2, y: p.strip ? 70 : 92, width: p.strip ? 226 : 300, align: "center" });
     const l = p.cells[0].x;
     const r = p.w - l;
     const base = p.foot + (p.h - p.foot) / 2 + (p.strip ? 12 : 14);
@@ -777,28 +726,30 @@ const snow: Frame = {
   },
 };
 
-/* ---------- 9. Jelly: a puffy vinyl frame, blown up around the pictures ---------- */
+/* ---------- Jelly: a puffy vinyl frame, blown up around the pictures ---------- */
 
 const jelly: Frame = {
-  id: "jelly", name: "Jelly", korean: "말랑", booths: ["sky", "red"],
-  plan: (id) => plan(id, LAYOUTS[id].width === 600 ? { l: 50, t: 50, r: 50, b: 196, gx: 0, gy: 36 } : { l: 72, t: 72, r: 72, b: 236, gx: 52, gy: 52 }),
+  id: "jelly", name: "Jelly", korean: "말랑", sample: "말랑말랑한 하루",
+  plan: (id) => plan(id, isStrip(LAYOUTS[id]) ? { l: 50, t: 50, r: 50, b: 196, gx: 0, gy: 36 } : { l: 72, t: 72, r: 72, b: 236, gx: 52, gy: 52 }),
   radius: (p) => (p.strip ? 40 : 62),
-  under(p) {
+  under(p, k) {
     const { w, h, cells } = p;
+    const gw = Math.round(w * k);
+    const gh = Math.round(h * k);
     const radius = jelly.radius!(p);
     const seam = p.strip ? 7 : 10;
-    const round = inflate(w, h, (x, y) => {
+    const round = inflate(w, h, k, (x, y) => {
       let d = -toBox(x, y, 0, 0, w, h, p.strip ? 30 : 44) - seam;
       for (const c of cells) d = Math.min(d, toBox(x, y, c.x, c.y, c.w, c.h, radius) - seam);
       return d;
     });
     // Vinyl puckers a little where it is welded.
-    const pucker = even(smear(smear(noise(w * h, 91), w, h, 9, 9), w, h, 7, 7));
+    const pucker = field(gw, gh, k, 91, [9, 9], [7, 7]);
     for (let i = 0; i < round.length; i++) round[i] = round[i] * 0.72 + pucker[i] * 0.35 * Math.exp(-(((round[i] - 14) / 8) ** 2));
     const box = (v: number, from: number, to: number, soft: number) => 1 / (1 + Math.exp((from - v) / soft)) / (1 + Math.exp((v - to) / soft));
-    return surface(w, h, (i, x, y, out) => {
-      let nx = ((x ? round[i - 1] : 0) - (x < w - 1 ? round[i + 1] : 0)) / 2;
-      let ny = ((y ? round[i - w] : 0) - (y < h - 1 ? round[i + w] : 0)) / 2;
+    return surface(w, h, k, (i, x, y, out) => {
+      let nx = ((x ? round[i - 1] : 0) - ((i + 1) % gw ? round[i + 1] : 0)) * (k / 2);
+      let ny = ((y ? round[i - gw] : 0) - (i + gw < gw * gh ? round[i + gw] : 0)) * (k / 2);
       const nz = 1 / Math.hypot(nx, ny, 1);
       nx *= nz;
       ny *= nz;
@@ -813,10 +764,10 @@ const jelly: Frame = {
       const weld = Math.exp(-round[i] / 5);
       const lit = 0.55 + day * 0.5;
       const base = [255 - deep * 40 - weld * 26, 150 - deep * 88 - weld * 52, 176 - deep * 70 - weld * 44];
-      for (let k = 0; k < 3; k++) out[k] = Math.min(255, base[k] * lit) * (1 - shine) + 255 * shine;
+      for (let c = 0; c < 3; c++) out[c] = Math.min(255, base[c] * lit) * (1 - shine) + 255 * shine;
     });
   },
-  words(ctx, p, { caption, date, code, mark, fonts }) {
+  words(ctx, p, { caption, date, code, fonts }) {
     const l = p.cells[0].x + (p.strip ? 6 : 12);
     const r = p.w - l;
     // Below the long highlight.
@@ -825,52 +776,23 @@ const jelly: Frame = {
     const right = r - (code ? 104 : 0);
     if (code) drawCode(ctx, code, r - 78, base - 70, 3, "#8e1636", "#ffd5df");
     ctx.fillStyle = ink;
-    drawMark(ctx, mark, { x: l, y: base, width: p.strip ? 180 : 244, weight: 16 });
+    drawName(ctx, { x: l, y: base, width: p.strip ? 180 : 244, weight: 16 });
     if (caption) write(ctx, caption, l, base - (p.strip ? 42 : 54), { font: fonts.sans, weight: 700, size: p.strip ? 28 : 37, width: right - l });
     if (date) write(ctx, day(date), right, base, { font: fonts.sans, weight: 700, size: p.strip ? 18 : 23, width: 180, align: "right" });
   },
 };
 
-export const FRAMES: Frame[] = [studio, gallery, lift, film, ticket, hanji, belt, snow, jelly];
+export const FRAMES: Frame[] = [studio, gallery, lift, film, hanji, jelly, ticket, snow];
 export const frameById = (id: FrameId) => FRAMES.find((frame) => frame.id === id)!;
 
-const sheets = new Map<string, HTMLCanvasElement | undefined>();
+/** The frames on offer on this day, by the visitor's own calendar. First snow falls from December to February. */
+export const framesOn = (day: Date) => FRAMES.filter(({ id }) => id !== "snow" || day.getMonth() === 11 || day.getMonth() < 2);
 
-function sheet(frame: Frame, p: Plan, part: "under" | "over") {
-  const key = `${frame.id}-${p.id}-${part}`;
-  if (!sheets.has(key)) sheets.set(key, frame[part]?.(p));
-  return sheets.get(key);
-}
+const layouts = new Map<string, Layout>();
 
-/** Fills the cell without stretching. Keeps more of the top than the bottom, where faces are. */
-function cover(ctx: Ctx, photo: HTMLCanvasElement | ImageBitmap, c: Rect) {
-  const k = Math.max(c.w / photo.width, c.h / photo.height);
-  const sw = c.w / k;
-  const sh = c.h / k;
-  ctx.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) * 0.3, sw, sh, c.x, c.y, c.w, c.h);
-}
-
-/** Draws one print at print size. */
-export function drawFrame(ctx: Ctx, id: FrameId, layout: LayoutId, photos: (HTMLCanvasElement | ImageBitmap | null)[], words: Words) {
-  const frame = frameById(id);
-  const p = frame.plan(layout);
-  ctx.drawImage(sheet(frame, p, "under")!, 0, 0);
-  const radius = frame.radius?.(p) ?? 0;
-  p.cells.forEach((c, i) => {
-    const photo = photos[i];
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(c.x, c.y, c.w, c.h, radius);
-    ctx.clip();
-    if (photo) cover(ctx, photo, c);
-    else {
-      ctx.fillStyle = "#d9dcdf";
-      ctx.fillRect(c.x, c.y, c.w, c.h);
-    }
-    ctx.restore();
-  });
-  const over = sheet(frame, p, "over");
-  if (over) ctx.drawImage(over, 0, 0);
-  words.caption = words.caption.trim();
-  frame.words(ctx, p, words);
+/** The paper with this frame's photo places. Always the same object for the same choice. */
+export function layoutFor(id: LayoutId, frame: FrameId) {
+  const key = `${id}-${frame}`;
+  if (!layouts.has(key)) layouts.set(key, { ...LAYOUTS[id], cells: frameById(frame).plan(id).cells });
+  return layouts.get(key)!;
 }

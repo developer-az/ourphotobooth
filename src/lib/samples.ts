@@ -1,19 +1,26 @@
 import type { BoothId } from "./booths";
 import { samplePhoto } from "./characters";
-import type { FinishId } from "./finishes";
-import type { Layout } from "./layouts";
+import { frameById, layoutFor, type FrameId } from "./frames";
+import type { LayoutId } from "./layouts";
 import { renderPrint, type Design } from "./print";
 import { context, makeCanvas } from "./random";
+import { gradeFor } from "./sheets";
 
-export const plainDesign = (finish: FinishId): Design => ({
-  filter: "none", flip: false, finish, stickers: [], caption: "", showDate: false, showQr: false,
+/** A print as it is before anybody decorates it. */
+export const plainDesign = (frame: FrameId): Design => ({
+  filter: "none", flip: false, frame, stickers: [], caption: "", showDate: true, showQr: false,
 });
 
-/** A finished print with drawn visitors in it. `variant` changes who came and how they posed. */
-export function samplePrint(layout: Layout, booth: BoothId, finish: FinishId, scale: number, variant: number) {
-  const photos = layout.cells.map((cell, i) => samplePhoto(cell, scale, booth, variant, i));
+/** Below this size, in output pixels per print pixel, nobody can read a caption. */
+const LEGIBLE = 0.18;
+
+/** A finished print with drawn visitors in it. `variant` changes who came and how they posed. Needs the sheet for this scale. */
+export function samplePrint(id: LayoutId, booth: BoothId, frame: FrameId, scale: number, variant: number) {
+  const layout = layoutFor(id, frame);
+  const photos = layout.cells.map((cell, i) => ({ image: samplePhoto(cell, scale, booth, variant, i) }));
   const canvas = makeCanvas(layout.width * scale, layout.height * scale);
-  renderPrint(context(canvas), layout, plainDesign(finish), photos, new Date(), scale);
-  for (const photo of photos) photo.width = photo.height = 0;
+  const design = { ...plainDesign(frame), caption: scale < LEGIBLE ? "" : frameById(frame).sample };
+  renderPrint(context(canvas), layout, design, photos, new Date(), scale, gradeFor(scale));
+  for (const { image } of photos) image.width = image.height = 0;
   return canvas;
 }

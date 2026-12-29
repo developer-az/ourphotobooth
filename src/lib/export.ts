@@ -1,8 +1,9 @@
 import type { GifJob } from "./gif.worker";
 import { isStrip, type Layout } from "./layouts";
-import { loadPrintFonts, renderPrint, renderSheet, type Design } from "./print";
+import { layPair, loadPrintFonts, renderPrint, type Design } from "./print";
 import { context, makeCanvas } from "./random";
-import { developed, facing, movingScale, shrink, type Shot } from "./shots";
+import { loadSheet } from "./sheets";
+import { facing, movingScale, photoOf, shrink, type Shot } from "./shots";
 import { loadStickerImages } from "./stickers";
 
 export type FileKind = "png" | "jpg" | "gif";
@@ -15,22 +16,29 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The browser could not save the picture"))), type, quality));
 }
 
+const gather = (layout: Layout, design: Design) => Promise.all([loadPrintFonts(design.caption), loadStickerImages(), loadSheet(design.frame, layout.id, 1)]);
+
 export async function exportStill(kind: "png" | "jpg", layout: Layout, design: Design, shots: Shot[], date: Date, sheet: boolean) {
-  await Promise.all([loadPrintFonts(design.caption), loadStickerImages()]);
-  const photos = shots.map((shot) => developed(facing(shot, design.flip), design.filter));
-  const pair = sheet && isStrip(layout);
-  const canvas = makeCanvas(layout.width * (pair ? 2 : 1), layout.height);
-  (pair ? renderSheet : renderPrint)(context(canvas), layout, design, photos, date, 1);
+  await gather(layout, design);
+  const photos = shots.map((shot) => photoOf(shot, design));
+  const print = makeCanvas(layout.width, layout.height);
+  renderPrint(context(print), layout, design, photos, date, 1);
+  const used = [print, ...photos.map(({ image }) => image)];
+  let canvas = print;
+  if (sheet && isStrip(layout)) {
+    used.push((canvas = makeCanvas(layout.width * 2, layout.height)));
+    layPair(context(canvas), print, 1);
+  }
   try {
     return await toBlob(canvas, kind === "png" ? "image/png" : "image/jpeg", 0.94);
   } finally {
-    for (const used of [canvas, ...photos]) used.width = used.height = 0;
+    for (const old of used) old.width = old.height = 0;
   }
 }
 
 /** `before` holds the finished frames ahead of each cut, and the cut itself is always the last one. */
 export async function exportGif(layout: Layout, design: Design, shots: Shot[], before: ImageData[][], date: Date, onProgress: (share: number) => void) {
-  await Promise.all([loadPrintFonts(design.caption), loadStickerImages()]);
+  await gather(layout, design);
   const scale = movingScale(layout);
   const canvas = makeCanvas(layout.width * scale, layout.height * scale);
   const ctx = context(canvas, { willReadFrequently: true });
@@ -38,14 +46,14 @@ export async function exportGif(layout: Layout, design: Design, shots: Shot[], b
   const count = Math.max(2, ...rolls.map((roll) => roll.length));
   const frames: ArrayBuffer[] = [];
   for (let f = 0; f < count; f++) {
-    const photos = rolls.map((roll) => {
+    const photos = rolls.map((roll, i) => {
       const image = roll[Math.round((f / (count - 1)) * (roll.length - 1))];
-      const small = scale < 1 && image.width > layout.cells[0].w * scale + 1;
-      return developed(small ? shrink(image, Math.round(layout.cells[0].w * scale)) : image, design.filter);
+      const width = Math.round(shots[i].still.width * scale);
+      return photoOf(shots[i], design, image.width > width + 1 ? shrink(image, width) : image);
     });
     renderPrint(ctx, layout, design, photos, date, scale);
     frames.push(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
-    for (const photo of photos) photo.width = photo.height = 0;
+    for (const { image } of photos) image.width = image.height = 0;
     onProgress(((f + 1) / count) * 0.4);
     // Let the page breathe between frames.
     await new Promise((resolve) => setTimeout(resolve, 0));

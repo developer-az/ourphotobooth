@@ -37,7 +37,7 @@ export default function BoothStep({ value, onChange, onNext }: {
       <div className={styles.card}>
         <Stars colour="#b1bcc9" at={[[9, 5, 72, -14], [76, 4, 46, 8], [94, 38, 48, 6], [5, 60, 32, -10], [84, 88, 30, 12]]} />
         <div className={styles.sample}>
-          <SamplePrint layout="card4" booth={value} finish={booth.finish} variant={BOOTHS.indexOf(booth) * 2} className={styles.print} />
+          <SamplePrint layout="card4" booth={value} frame={booth.frame} variant={BOOTHS.indexOf(booth) * 2} className={styles.print} />
         </div>
         <div className={styles.words}>
           <h1 tabIndex={-1} className="visuallyHidden">Choose a booth</h1>

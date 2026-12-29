@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import Logo from "@/components/Logo";
 import ShopWall from "@/components/ShopWall";
 import styles from "./page.module.css";
 
@@ -55,7 +56,7 @@ export default function Home() {
         </svg>
         <div className={styles.sign}>
           <p className={styles.kind}>셀프 사진관 <span>Self photo studio</span></p>
-          <h1 className={styles.name}>OurPhotobooth</h1>
+          <h1 className={styles.name}><Logo width={440} /></h1>
           <Link href="/booth" className={`slab ${styles.enter}`}>
             <span lang="ko">들어가기</span> Come in
           </Link>

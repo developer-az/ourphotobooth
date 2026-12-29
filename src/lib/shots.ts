@@ -1,13 +1,14 @@
 import { mirrored } from "./cutout";
 import { applyFilter, type FilterId } from "./filters";
-import type { Layout } from "./layouts";
+import type { Paper } from "./layouts";
+import type { Area, Design, Photo } from "./print";
 import { context, makeCanvas } from "./random";
 
 /** Squares along each side of `Shot.person`. */
 export const PLACES = 16;
 
 /** Frames of the moving print, as a share of a photo. A strip is half as wide as a card, so its frames stay whole and both GIFs are 600 pixels wide. */
-export const movingScale = (layout: Layout) => 600 / layout.width;
+export const movingScale = (paper: Paper) => 600 / paper.width;
 
 export interface Shot {
   id: number;
@@ -42,3 +43,22 @@ export function shrink(image: ImageData, width: number) {
 export const facing = ({ still, flipped }: Shot, flip: boolean) => (flip ? (flipped ?? mirrored(still)) : still);
 
 export const developed = (image: ImageData, filter: FilterId) => toCanvas(applyFilter(image, filter));
+
+/** Where the visitors are, turned around with them. */
+export const facingPerson = ({ person }: Shot, flip: boolean) => (flip ? person?.map((_, i) => person[i - (i % PLACES) + PLACES - 1 - (i % PLACES)]) : person);
+
+/** The area around everybody's head: from the highest hair down a third of the picture. */
+export function headsOf(shot: Shot, flip: boolean): Area | undefined {
+  const person = facingPerson(shot, flip);
+  if (!person) return undefined;
+  const there = (row: number, col: number) => person[row * PLACES + col] > 0.3;
+  const all = [...Array(PLACES).keys()];
+  const top = all.find((row) => all.some((col) => there(row, col)));
+  if (top === undefined) return undefined;
+  const bottom = Math.min(PLACES, top + Math.round(PLACES * 0.36));
+  const cols = all.filter((col) => all.slice(top, bottom).some((row) => there(row, col)));
+  return { left: cols[0] / PLACES, right: (cols[cols.length - 1] + 1) / PLACES, top: top / PLACES, bottom: bottom / PLACES };
+}
+
+/** A cut as it goes on the print, with its tone and turned the way the visitor chose. */
+export const photoOf = (shot: Shot, { filter, flip }: Pick<Design, "filter" | "flip">, image = facing(shot, flip)): Photo => ({ image: developed(image, filter), heads: headsOf(shot, flip) });

@@ -3,11 +3,12 @@ import { context, makeCanvas, seeded } from "./random";
 /**
  * Papers and metal for the frames, worked out as surfaces: a height for every
  * pixel, lit from the top left. Nothing here is a colour gradient, and nothing
- * is downloaded.
+ * is downloaded. Sizes are in print pixels. `k` is output pixels per print pixel:
+ * 1 for prints, less for the little ones on the wall and in the lists.
  */
-export type Colour = [number, number, number];
+type Colour = [number, number, number];
 
-export const hex = (colour: string): Colour => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) as Colour;
+const hex = (colour: string): Colour => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) as Colour;
 
 export function noise(length: number, seed: number) {
   const rand = seeded(seed);
@@ -46,15 +47,21 @@ export function even(src: Float32Array) {
   return src.map((v) => v * k);
 }
 
-/** Paints every pixel from `at`, which returns the light on it: 0 is black, 1 the plain colour. */
-export function surface(w: number, h: number, at: (i: number, x: number, y: number, out: Colour) => void) {
-  const canvas = makeCanvas(w, h);
+/** Smooth random hills with a spread of one. Each pair of radii smears once more. */
+export function field(w: number, h: number, k: number, seed: number, ...radii: [number, number][]) {
+  return even(radii.reduce<Float32Array>((from, [rx, ry]) => smear(from, w, h, Math.round(rx * k), Math.round(ry * k)), noise(w * h, seed)));
+}
+
+/** Paints every pixel in the colour that `at` leaves in `out`. `i` counts output pixels, `x` and `y` are on the print. */
+export function surface(w: number, h: number, k: number, at: (i: number, x: number, y: number, out: Colour) => void) {
+  const canvas = makeCanvas(w * k, h * k);
   const ctx = context(canvas);
-  const image = ctx.createImageData(w, h);
+  const { width, height } = canvas;
+  const image = ctx.createImageData(width, height);
   const out: Colour = [0, 0, 0];
-  for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i++) {
-      at(i, x, y, out);
+  for (let y = 0, i = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i++) {
+      at(i, x / k, y / k, out);
       image.data[i * 4] = out[0];
       image.data[i * 4 + 1] = out[1];
       image.data[i * 4 + 2] = out[2];
@@ -66,11 +73,12 @@ export function surface(w: number, h: number, at: (i: number, x: number, y: numb
 }
 
 /** How a height map looks in low light from the top left. */
-export function slope(height: Float32Array, w: number, h: number, i: number, x: number, y: number) {
+function slope(height: Float32Array, w: number, i: number) {
+  const x = i % w;
   const l = x ? i - 1 : i;
   const r = x < w - 1 ? i + 1 : i;
-  const t = y ? i - w : i;
-  const b = y < h - 1 ? i + w : i;
+  const t = i >= w ? i - w : i;
+  const b = i + w < height.length ? i + w : i;
   return height[r] - height[l] + height[b] - height[t];
 }
 
@@ -81,30 +89,19 @@ export interface Paper {
   tooth: number;
   /** Soft clouds, as in handmade or uncoated stock. */
   cloud?: number;
-  /** Woven emboss: distance of the threads in pixels, and its strength. */
-  linen?: [number, number];
 }
 
-export function paper(w: number, h: number, { colour, seed, tooth, cloud = 0, linen }: Paper) {
+export function paper(w: number, h: number, k: number, { colour, seed, tooth, cloud = 0 }: Paper) {
   const base = hex(colour);
-  const fine = even(smear(noise(w * h, seed), w, h, 1, 1));
-  const felt = even(smear(smear(noise(w * h, seed + 1), w, h, 4, 4), w, h, 3, 3));
-  const height = fine.map((v, i) => v * 0.7 + felt[i] * 1.05);
-  if (linen) {
-    // Threads go over and under each other in turn.
-    const [pitch, depth] = linen;
-    for (let i = 0; i < height.length; i++) {
-      const x = i % w;
-      const y = (i / w) | 0;
-      const over = (((x / pitch) | 0) + ((y / pitch) | 0)) % 2;
-      const a = Math.sin(((x % pitch) / pitch) * Math.PI);
-      const b = Math.sin(((y % pitch) / pitch) * Math.PI);
-      height[i] = height[i] * 0.6 + (over ? a * (0.55 + 0.45 * b) : b * (0.55 + 0.45 * a)) * depth;
-    }
-  }
-  const clouds = cloud ? even(smear(smear(noise(w * h, seed + 2), w, h, 60, 60), w, h, 40, 40)) : null;
-  return surface(w, h, (i, x, y, out) => {
-    let light = slope(height, w, h, i, x, y) * tooth;
+  const gw = Math.round(w * k);
+  const gh = Math.round(h * k);
+  const fine = field(gw, gh, k, seed, [1, 1]);
+  const felt = field(gw, gh, k, seed + 1, [4, 4], [3, 3]);
+  // Seen small, the finest tooth averages out.
+  const height = fine.map((v, i) => v * 0.7 * k * k + felt[i] * 1.05);
+  const clouds = cloud ? field(gw, gh, k, seed + 2, [60, 60], [40, 40]) : null;
+  return surface(w, h, k, (i, x, y, out) => {
+    let light = slope(height, gw, i) * tooth * k;
     if (clouds) light += clouds[i] * cloud;
     out[0] = base[0] + light;
     out[1] = base[1] + light;
@@ -113,9 +110,10 @@ export function paper(w: number, h: number, { colour, seed, tooth, cloud = 0, li
 }
 
 /** Long mulberry fibres, as they lie in hanji. */
-export function fibres(w: number, h: number, seed: number, count: number, light: string, dark: string) {
-  const canvas = makeCanvas(w, h);
+export function fibres(w: number, h: number, k: number, seed: number, count: number, light: string, dark: string) {
+  const canvas = makeCanvas(w * k, h * k);
   const ctx = context(canvas);
+  ctx.scale(k, k);
   const rand = seeded(seed);
   ctx.lineCap = "round";
   for (let i = 0; i < count; i++) {
@@ -126,7 +124,7 @@ export function fibres(w: number, h: number, seed: number, count: number, light:
     ctx.beginPath();
     ctx.moveTo(x, y);
     const steps = 5 + Math.floor(rand() ** 2 * 26);
-    for (let k = 0; k < steps; k++) {
+    for (let step = 0; step < steps; step++) {
       turn += curl + (rand() - 0.5) * 0.35;
       x += Math.cos(turn) * 7;
       y += Math.sin(turn) * 7;
@@ -146,17 +144,20 @@ export function fibres(w: number, h: number, seed: number, count: number, light:
  * it mirrors up and down, so the lamps of the lift stand on it as soft upright
  * bands, and every scratch shifts its own piece of them a little.
  */
-export function steel(w: number, h: number, seed: number) {
-  const scratch = even(smear(noise(w * h, seed), w, h, 17, 0));
-  const long = even(smear(smear(noise(w * h, seed + 1), w, h, 90, 0), w, h, 60, 0));
-  const wave = even(smear(smear(noise(w * h, seed + 2), w, h, 130, 170), w, h, 110, 150));
+export function steel(w: number, h: number, k: number, seed: number) {
+  const gw = Math.round(w * k);
+  const gh = Math.round(h * k);
+  const fine = Math.sqrt(k);
+  const scratch = field(gw, gh, k, seed, [17, 0]).map((v) => v * fine);
+  const long = field(gw, gh, k, seed + 1, [90, 0], [60, 0]).map((v) => v * fine);
+  const wave = field(gw, gh, k, seed + 2, [130, 170], [110, 150]);
   const wide = 1200;
   const lamp = (u: number, at: number, size: number) => Math.exp(-(((u - at) / size) ** 2));
   const mirror = new Float32Array(2048).map((_, i) => {
     const u = (i / 2048) * 1.4 - 0.2;
     return 0.53 + 0.32 * lamp(u, 0.2, 0.1) + 0.16 * lamp(u, 0.31, 0.03) + 0.27 * lamp(u, 0.79, 0.14) - 0.13 * lamp(u, 0.5, 0.13) - 0.14 * lamp(u, 1, 0.08) - 0.1 * lamp(u, 0, 0.07);
   });
-  return surface(w, h, (i, x, y, out) => {
+  return surface(w, h, k, (i, x, y, out) => {
     const u = (x * (w < 800 ? 1.75 : 1)) / wide + (y / 1800 - 0.5) * 0.16 + wave[i] * 0.035 + scratch[i] * 0.007 + long[i] * 0.005;
     const v = mirror[Math.max(0, Math.min(2047, Math.round(((u + 0.2) / 1.4) * 2047)))];
     const light = v * (1 + scratch[i] * 0.04 + long[i] * 0.022) + 0.05 * (0.5 - y / 1800);
@@ -178,8 +179,8 @@ export function toBox(px: number, py: number, x: number, y: number, w: number, h
  * real membrane, so wide parts swell more than narrow ones. `d` is the distance
  * to the nearest seam.
  */
-export function inflate(w: number, h: number, d: (x: number, y: number) => number) {
-  const step = 4;
+export function inflate(w: number, h: number, scale: number, d: (x: number, y: number) => number) {
+  const step = scale < 0.5 ? 8 : 4;
   const gw = Math.ceil(w / step) + 2;
   const gh = Math.ceil(h / step) + 2;
   const open = new Uint8Array(gw * gh);
@@ -202,17 +203,19 @@ export function inflate(w: number, h: number, d: (x: number, y: number) => numbe
       }
     }
   }
-  const out = new Float32Array(w * h);
-  for (let y = 0, i = 0; y < h; y++) {
-    const gy = y / step + 0.5;
+  const ow = Math.round(w * scale);
+  const oh = Math.round(h * scale);
+  const out = new Float32Array(ow * oh);
+  for (let y = 0, i = 0; y < oh; y++) {
+    const gy = y / scale / step + 0.5;
     const ty = gy % 1;
-    for (let x = 0; x < w; x++, i++) {
-      const gx = x / step + 0.5;
+    for (let x = 0; x < ow; x++, i++) {
+      const gx = x / scale / step + 0.5;
       const tx = gx % 1;
       const k = (gy | 0) * gw + (gx | 0);
-      const p = (skin[k] * (1 - tx) + skin[k + 1] * tx) * (1 - ty) + (skin[k + gw] * (1 - tx) + skin[k + gw + 1] * tx) * ty;
-      out[i] = p;
+      out[i] = (skin[k] * (1 - tx) + skin[k + 1] * tx) * (1 - ty) + (skin[k + gw] * (1 - tx) + skin[k + gw + 1] * tx) * ty;
     }
   }
-  return smear(smear(out, w, h, 3, 3), w, h, 2, 2).map((p) => step * Math.sqrt(2 * Math.max(0, p)));
+  const soft = (r: number) => Math.round(r * scale);
+  return smear(smear(out, ow, oh, soft(3), soft(3)), ow, oh, soft(2), soft(2)).map((p) => step * Math.sqrt(2 * Math.max(0, p)));
 }

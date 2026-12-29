@@ -10,7 +10,8 @@ export function seeded(seed: number) {
 }
 
 export function makeCanvas(w: number, h: number) {
-  const canvas = document.createElement("canvas");
+  // Workers have no document. Their canvas draws the same way.
+  const canvas = typeof document === "undefined" ? (new OffscreenCanvas(1, 1) as unknown as HTMLCanvasElement) : document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(w));
   canvas.height = Math.max(1, Math.round(h));
   return canvas;

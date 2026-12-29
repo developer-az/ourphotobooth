@@ -1,17 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { FinishId } from "@/lib/finishes";
+import type { FrameId } from "@/lib/frames";
 import type { Layout } from "@/lib/layouts";
 import { plainDesign } from "@/lib/samples";
-import { toCanvas, type Shot } from "@/lib/shots";
+import { headsOf, toCanvas, type Shot } from "@/lib/shots";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
 import styles from "./PickStep.module.css";
 
-export default function PickStep({ layout, finish, shots, picks, onPicks, date, onRetakeAll, onReshoot, onNext }: {
+export default function PickStep({ layout, frame, shots, picks, onPicks, date, onRetakeAll, onReshoot, onNext }: {
   layout: Layout;
-  finish: FinishId;
+  frame: FrameId;
   shots: Shot[];
   picks: (number | null)[];
   onPicks: (picks: (number | null)[]) => void;
@@ -21,8 +21,8 @@ export default function PickStep({ layout, finish, shots, picks, onPicks, date, 
   onNext: () => void;
 }) {
   const [held, setHeld] = useState<number | null>(null);
-  const design = useMemo(() => plainDesign(finish), [finish]);
-  const pictures = useMemo(() => new Map(shots.map((shot) => [shot.id, toCanvas(shot.still)])), [shots]);
+  const design = useMemo(() => plainDesign(frame), [frame]);
+  const pictures = useMemo(() => new Map(shots.map((shot) => [shot.id, { image: toCanvas(shot.still), heads: headsOf(shot, false) }])), [shots]);
   const photos = useMemo(() => layout.cells.map((_, i) => (picks[i] == null ? null : pictures.get(picks[i]!) ?? null)), [layout, picks, pictures]);
   const total = layout.cells.length;
   const filled = picks.filter((id) => id !== null).length;

@@ -1,89 +1,75 @@
 import { isStrip, type Layout } from "./layouts";
 import { PLACES } from "./shots";
-
-/** Original sticker art, stored once as vector paths and used by both the tray and the print. */
-export interface StickerShape {
-  d: string;
-  fill?: string;
-  stroke?: string;
-  width?: number;
-}
+import { HEART, makeSticker, MARGIN, type Art, type Sprite } from "./stickerArt";
 
 export interface StickerDef {
   id: string;
   name: string;
   /** Size on a card print, in print pixels. */
   size: number;
-  shapes?: StickerShape[];
-  image?: string;
-  text?: string;
-  ink?: string;
-  /** White die-cut border around the art. */
-  cut?: boolean;
+  art: Art;
+  /** Height as a share of the width, where the art is not square. */
+  tall?: number;
+  /** Worn by the visitor, so it has no white border. */
+  worn?: boolean;
 }
 
-const star = "M50 5 62.5 36.5 96 39 70 60.5 78.5 94 50 75.5 21.5 94 30 60.5 4 39 37.5 36.5Z";
-const heart = "M50 90C20 68 6 51 8 32 10 14 34 6 50 28 66 6 90 14 92 32 94 51 80 68 50 90Z";
-const bowWing = "M50 48C38 26 16 18 9 25 2 34 4 63 12 70 21 76 40 64 50 54Z";
-const bowWing2 = "M50 48C62 26 84 18 91 25 98 34 96 63 88 70 79 76 60 64 50 54Z";
+const star = (points: number, inner: number) =>
+  `M${Array.from({ length: points * 2 }, (_, i) => {
+    const a = (i * Math.PI) / points - Math.PI / 2;
+    const r = i % 2 ? inner : 48;
+    return `${(50 + Math.cos(a) * r).toFixed(1)} ${(52 + Math.sin(a) * r).toFixed(1)}`;
+  }).join("L")}Z`;
 
 export const STICKERS: StickerDef[] = [
-  { id: "bow", name: "Pink ribbon", size: 220, cut: true, shapes: [
-    { d: "M46 54 30 94 42 89 48 97 52 58Z", fill: "#f0a3b8" }, { d: "M54 54 70 94 58 89 52 97 48 58Z", fill: "#f0a3b8" },
-    { d: bowWing, fill: "#f8bccb" }, { d: bowWing2, fill: "#f8bccb" },
-    { d: "M46 50C34 42 22 38 13 40M46 53C34 54 24 58 15 63M54 50C66 42 78 38 87 40M54 53C66 54 76 58 85 63", stroke: "#e58ba5", width: 2.4 },
-    { d: "M42 42C46 38 54 38 58 42 61 48 61 54 58 60 54 63 46 63 42 60 39 54 39 48 42 42Z", fill: "#ef9db3" } ] },
-  { id: "bow-black", name: "Black ribbon", size: 220, cut: true, shapes: [
-    { d: "M46 54 34 90 42 86 49 92 52 58Z", fill: "#1b1c22" }, { d: "M54 54 66 90 58 86 51 92 48 58Z", fill: "#1b1c22" },
-    { d: bowWing, fill: "#26272f" }, { d: bowWing2, fill: "#26272f" },
-    { d: "M46 50C34 42 22 38 13 40M54 50C66 42 78 38 87 40", stroke: "#5a5d6b", width: 2.4 },
-    { d: "M42 42C46 38 54 38 58 42 61 48 61 54 58 60 54 63 46 63 42 60 39 54 39 48 42 42Z", fill: "#15161b" } ] },
-  { id: "heart", name: "Red heart", size: 170, cut: true, shapes: [
-    { d: heart, fill: "#dc2f3f" }, { d: "M20 33C20 24 27 19 34 21", stroke: "#ffb9bd", width: 5 } ] },
-  { id: "heart-line", name: "Heart outline", size: 170, shapes: [{ d: "M50 86C24 66 9 50 11 32 14 15 36 10 49 31 62 8 87 13 89 32 91 50 74 68 47 88", stroke: "#ffffff", width: 5 }] },
-  { id: "star", name: "White star", size: 160, shapes: [{ d: star, fill: "#ffffff" }] },
-  { id: "star-blue", name: "Grey blue star", size: 160, shapes: [{ d: star, fill: "#a9b8c9" }] },
-  { id: "sparkle", name: "Sparkle", size: 170, shapes: [
-    { d: "M42 6C46 38 52 46 84 52 52 58 46 66 42 98 38 66 32 58 0 52 32 46 38 38 42 6Z", fill: "#fff" },
-    { d: "M82 4C84 18 86 21 99 24 86 27 84 30 82 43 80 30 78 27 66 24 78 21 80 18 82 4Z", fill: "#fff" } ] },
-  { id: "cherry", name: "Cherries", size: 180, cut: true, shapes: [
-    { d: "M30 68C34 42 48 22 66 12 68 34 70 48 72 62", stroke: "#4f7a4b", width: 4.5 },
-    { d: "M66 12C78 4 92 8 97 18 86 26 72 24 66 12Z", fill: "#6fa066" },
-    { d: "M10 74A19 19 0 1 0 48 74 19 19 0 1 0 10 74Z", fill: "#cf2436" }, { d: "M52 70A19 19 0 1 0 90 70 19 19 0 1 0 52 70Z", fill: "#b81a2c" },
-    { d: "M18 70C19 65 23 62 27 62M60 66C61 61 65 58 69 58", stroke: "#ffc2c2", width: 4 } ] },
-  { id: "bunny-ears", name: "Bunny ears", size: 360, shapes: [
-    { d: "M36 92C18 62 14 26 27 10 40 4 50 40 47 90Z", fill: "#fdfcfb", stroke: "#e2dcdc", width: 1.4 },
-    { d: "M64 92C82 62 86 26 73 10 60 4 50 40 53 90Z", fill: "#fdfcfb", stroke: "#e2dcdc", width: 1.4 },
-    { d: "M37 80C27 58 24 32 29 20 37 24 42 54 42 80ZM63 80C73 58 76 32 71 20 63 24 58 54 58 80Z", fill: "#f6bfcb" } ] },
-  { id: "cat-ears", name: "Cat ears", size: 400, shapes: [
-    { d: "M8 78 14 30 44 56ZM92 78 86 30 56 56Z", fill: "#23242b" }, { d: "M16 68 19 42 35 57ZM84 68 81 42 65 57Z", fill: "#f1a9ba" },
-    { d: "M6 82C20 58 80 58 94 82", stroke: "#23242b", width: 4 } ] },
-  { id: "blush", name: "Blush", size: 330, shapes: [
-    { d: "M4 50A15 9 0 1 0 34 50 15 9 0 1 0 4 50ZM66 50A15 9 0 1 0 96 50 15 9 0 1 0 66 50Z", fill: "#ff8fa466" },
-    { d: "M12 53 16 46M19 54 23 47M26 53 29 47M74 53 78 46M81 54 85 47M88 53 91 47", stroke: "#e8607c99", width: 1.8 } ] },
-  { id: "crown", name: "Tiny crown", size: 220, cut: true, shapes: [
-    { d: "M12 80 6 34 30 52 50 20 70 52 94 34 88 80Z", fill: "#f0cd6b" }, { d: "M12 80 11 70 89 70 88 80Z", fill: "#d8ab3e" },
-    { d: "M45 60 50 53 55 60 50 67Z", fill: "#d64055" }, { d: "M45 17A5 5 0 1 0 55 17 5 5 0 1 0 45 17ZM1 32A5 5 0 1 0 11 32 5 5 0 1 0 1 32ZM89 32A5 5 0 1 0 99 32 5 5 0 1 0 89 32Z", fill: "#fbe6a4" } ] },
-  { id: "bear", name: "Bear", size: 210, cut: true, shapes: [
-    { d: "M10 26A14 14 0 1 0 38 26 14 14 0 1 0 10 26ZM62 26A14 14 0 1 0 90 26 14 14 0 1 0 62 26Z", fill: "#a9744f" },
-    { d: "M50 14C80 14 94 36 92 58 90 82 72 92 50 92 28 92 10 82 8 58 6 36 20 14 50 14Z", fill: "#b98560" },
-    { d: "M50 56C64 56 70 64 68 72 66 80 58 83 50 83 42 83 34 80 32 72 30 64 36 56 50 56Z", fill: "#f3e2cf" },
-    { d: "M28 50A4 4.6 0 1 0 36 50 4 4.6 0 1 0 28 50ZM64 50A4 4.6 0 1 0 72 50 4 4.6 0 1 0 64 50ZM45 62C48 60 52 60 55 62 55 66 52 68 50 68 48 68 45 66 45 62Z", fill: "#3a261b" },
-    { d: "M50 68V73M50 73C48 76 44 76 42 74M50 73C52 76 56 76 58 74", stroke: "#3a261b", width: 2 } ] },
-  { id: "bunny", name: "Bunny", size: 220, cut: true, shapes: [
-    { d: "M36 40C22 22 22 4 32 3 43 3 47 20 46 38ZM64 40C78 22 78 4 68 3 57 3 53 20 54 38Z", fill: "#fbf8f6" },
-    { d: "M36 28C31 18 31 10 34 9 38 11 41 20 41 30ZM64 28C69 18 69 10 66 9 62 11 59 20 59 30Z", fill: "#f6b9c6" },
-    { d: "M50 32C76 32 88 48 86 66 84 86 68 94 50 94 32 94 16 86 14 66 12 48 24 32 50 32Z", fill: "#fbf8f6" },
-    { d: "M31 62A3.6 4.4 0 1 0 38.2 62 3.6 4.4 0 1 0 31 62ZM61.8 62A3.6 4.4 0 1 0 69 62 3.6 4.4 0 1 0 61.8 62Z", fill: "#33292d" },
-    { d: "M20 72A6 3.6 0 1 0 32 72 6 3.6 0 1 0 20 72ZM68 72A6 3.6 0 1 0 80 72 6 3.6 0 1 0 68 72Z", fill: "#f9c1cd" },
-    { d: "M50 70V74M50 74C48 78 44 78 42 76M50 74C52 78 56 78 58 76", stroke: "#33292d", width: 2.2 } ] },
-  { id: "cloud", name: "Cloud", size: 220, shapes: [{ d: "M24 78C6 78 2 56 18 50 16 32 38 24 48 36 58 18 86 26 82 46 100 48 100 76 80 78Z", fill: "#ffffff" }] },
-  { id: "cat", name: "The shop cat", size: 230, image: "/stickers/cat.png" },
-  { id: "cat-asleep", name: "The shop cat, asleep", size: 240, image: "/stickers/cat-asleep.png" },
-  { id: "click", name: "찰칵! (click!)", size: 240, text: "찰칵!", ink: "#22252b" },
-  { id: "best-friends", name: "베프 (best friends)", size: 220, text: "베프", ink: "#c8313f" },
-  { id: "love", name: "사랑해 (love you)", size: 260, text: "사랑해", ink: "#e07c97" },
-  { id: "today", name: "오늘의 우리 (us, today)", size: 340, text: "오늘의 우리", ink: "#4d6f95" },
+  { id: "bow", name: "Pink ribbon", size: 230, art: { kind: "bow", satin: "#f2a9ba" } },
+  { id: "bow-black", name: "Black ribbon", size: 230, art: { kind: "bow", satin: "#26272f" } },
+  { id: "heart", name: "Red heart", size: 170, art: { kind: "pieces", pieces: [{ d: HEART, fill: "#dd2338", finish: "gloss", rise: 22 }] } },
+  { id: "heart-line", name: "Silver heart", size: 170, art: { kind: "pieces", pieces: [{ d: "M50 86C38 76 11 59 11 34 11 20 20 12 31 12 40 12 47 18 50 27 53 18 60 12 69 12 80 12 89 20 89 34 89 59 62 76 50 86Z", fill: "#e3e7ee", line: 9, finish: "foil", rise: 4.5 }] } },
+  { id: "star", name: "Silver star", size: 170, art: { kind: "pieces", pieces: [{ d: star(5, 21), fill: "#e6e9ef", finish: "foil", rise: 30 }] } },
+  { id: "star-blue", name: "Blue star", size: 170, art: { kind: "pieces", pieces: [{ d: "M50 8C54 8 57 12 60 19 63 27 65 31 73 32 82 33 92 33 94 38 96 43 90 48 83 54 76 60 74 63 77 71 79 80 82 89 78 92 73 95 67 90 60 86 53 82 47 82 40 86 33 90 27 95 22 92 18 89 21 80 23 71 26 63 24 60 17 54 10 48 4 43 6 38 8 33 18 33 27 32 35 31 37 27 40 19 43 12 46 8 50 8Z", fill: "#8fb6e6", finish: "gloss", rise: 17 }] } },
+  { id: "sparkle", name: "Gold sparkle", size: 170, art: { kind: "pieces", pieces: [
+    { d: "M43 10C46 40 52 47 82 53 52 59 46 66 43 97 40 66 34 59 4 53 34 47 40 40 43 10Z", fill: "#f1c866", finish: "foil", rise: 20 },
+    { d: "M81 4C83 18 85 21 98 23 85 25 83 28 81 42 79 28 77 25 64 23 77 21 79 18 81 4Z", fill: "#f1c866", finish: "foil", rise: 10 } ] } },
+  { id: "cherry", name: "Cherries", size: 190, art: { kind: "pieces", pieces: [
+    { d: "M29 60C34 40 48 22 66 12M71 56C70 40 68 26 66 12", fill: "#5c8a4c", line: 4 },
+    { d: "M66 12C78 3 93 7 98 17 87 27 72 25 66 12Z", fill: "#6fa861", rise: 5 },
+    { d: "M9 74A20 20 0 1 0 49 74 20 20 0 1 0 9 74Z", fill: "#cd1f34", finish: "gloss", rise: 19 },
+    { d: "M51 71A20 20 0 1 0 91 71 20 20 0 1 0 51 71Z", fill: "#c0182d", finish: "gloss", rise: 19 } ] } },
+  { id: "bunny-ears", name: "Bunny ears", size: 360, worn: true, art: { kind: "pieces", pieces: [
+    { d: "M36 92C18 62 14 26 27 10 40 4 50 40 47 90Z", fill: "#fbf8f5", rise: 9 },
+    { d: "M64 92C82 62 86 26 73 10 60 4 50 40 53 90Z", fill: "#fbf8f5", rise: 9 },
+    { d: "M37 80C27 58 24 32 29 20 37 24 42 54 42 80Z", fill: "#f3b7c4", rise: 5 }, { d: "M63 80C73 58 76 32 71 20 63 24 58 54 58 80Z", fill: "#f3b7c4", rise: 5 } ] } },
+  { id: "cat-ears", name: "Cat ears", size: 400, worn: true, art: { kind: "pieces", pieces: [
+    { d: "M6 82C20 58 80 58 94 82", fill: "#26272f", line: 4 },
+    { d: "M9 76C8 60 9 42 14 31 25 36 37 46 44 57 31 60 18 67 9 76Z", fill: "#2a2b33", rise: 7 }, { d: "M91 76C92 60 91 42 86 31 75 36 63 46 56 57 69 60 82 67 91 76Z", fill: "#2a2b33", rise: 7 },
+    { d: "M15 66C15 56 16 48 18 42 25 46 31 51 35 56 27 58 20 62 15 66Z", fill: "#eeaaba", rise: 4 }, { d: "M85 66C85 56 84 48 82 42 75 46 69 51 65 56 73 58 80 62 85 66Z", fill: "#eeaaba", rise: 4 } ] } },
+  { id: "blush", name: "Blush", size: 330, worn: true, art: { kind: "blush" } },
+  { id: "crown", name: "Tiny crown", size: 220, art: { kind: "pieces", pieces: [
+    { d: "M13 80 6 35 30 53 50 21 70 53 94 35 87 80Z", fill: "#f0c661", finish: "foil", rise: 14 },
+    { d: "M12 72H88V84H12Z", fill: "#e3b24a", finish: "foil", rise: 6 },
+    { d: "M44 18A6 6 0 1 0 56 18 6 6 0 1 0 44 18ZM0 32A6 6 0 1 0 12 32 6 6 0 1 0 0 32ZM88 32A6 6 0 1 0 100 32 6 6 0 1 0 88 32Z", fill: "#fdfaf2", finish: "gloss", rise: 6 },
+    { d: "M43 62A7 7 0 1 0 57 62 7 7 0 1 0 43 62Z", fill: "#d3263d", finish: "gloss", rise: 7 } ] } },
+  { id: "bear", name: "Bear", size: 210, art: { kind: "pieces", pieces: [
+    { d: "M9 26A15 15 0 1 0 39 26 15 15 0 1 0 9 26ZM61 26A15 15 0 1 0 91 26 15 15 0 1 0 61 26Z", fill: "#a8734e", rise: 10 },
+    { d: "M50 14C80 14 94 36 92 58 90 82 72 92 50 92 28 92 10 82 8 58 6 36 20 14 50 14Z", fill: "#bd8862", rise: 20 },
+    { d: "M50 56C64 56 70 64 68 72 66 80 58 83 50 83 42 83 34 80 32 72 30 64 36 56 50 56Z", fill: "#f5e5d3", rise: 9 },
+    { d: "M28 50A4 4.6 0 1 0 36 50 4 4.6 0 1 0 28 50ZM64 50A4 4.6 0 1 0 72 50 4 4.6 0 1 0 64 50ZM45 62C48 60 52 60 55 62 55 66 52 68 50 68 48 68 45 66 45 62Z", fill: "#33211a", finish: "gloss", rise: 4 },
+    { d: "M50 68V73M50 73C48 76 44 76 42 74M50 73C52 76 56 76 58 74", fill: "#33211a", line: 1.8, finish: "ink" } ] } },
+  { id: "bunny", name: "Bunny", size: 220, art: { kind: "pieces", pieces: [
+    { d: "M36 40C22 22 22 4 32 3 43 3 47 20 46 38ZM64 40C78 22 78 4 68 3 57 3 53 20 54 38Z", fill: "#fbf6f3", rise: 8 },
+    { d: "M36 28C31 18 31 10 34 9 38 11 41 20 41 30ZM64 28C69 18 69 10 66 9 62 11 59 20 59 30Z", fill: "#f3b3c2", rise: 3 },
+    { d: "M50 32C76 32 88 48 86 66 84 86 68 94 50 94 32 94 16 86 14 66 12 48 24 32 50 32Z", fill: "#fbf6f3", rise: 20 },
+    { d: "M31 62A3.6 4.4 0 1 0 38.2 62 3.6 4.4 0 1 0 31 62ZM61.8 62A3.6 4.4 0 1 0 69 62 3.6 4.4 0 1 0 61.8 62Z", fill: "#33292d", finish: "gloss", rise: 4 },
+    { d: "M20 72A6 3.6 0 1 0 32 72 6 3.6 0 1 0 20 72ZM68 72A6 3.6 0 1 0 80 72 6 3.6 0 1 0 68 72Z", fill: "#f8c0cc", finish: "ink" },
+    { d: "M50 70V74M50 74C48 78 44 78 42 76M50 74C52 78 56 78 58 76", fill: "#33292d", line: 2, finish: "ink" } ] } },
+  { id: "cloud", name: "Cloud", size: 220, art: { kind: "pieces", pieces: [{ d: "M24 78C6 78 2 56 18 50 16 32 38 24 48 36 58 18 86 26 82 46 100 48 100 76 80 78Z", fill: "#dfeaf7", finish: "gloss", rise: 19 }] } },
+  { id: "cat", name: "The shop cat", size: 230, art: { kind: "picture", src: "/stickers/cat.png" } },
+  { id: "cat-asleep", name: "The shop cat, asleep", size: 240, art: { kind: "picture", src: "/stickers/cat-asleep.png" } },
+  { id: "click", name: "찰칵! (click!)", size: 290, tall: 0.6, art: { kind: "click" } },
+  { id: "best-friends", name: "베프 (best friends)", size: 250, tall: 0.62, art: { kind: "friends" } },
+  { id: "love", name: "사랑해 (love you)", size: 290, tall: 0.55, art: { kind: "love" } },
+  { id: "today", name: "오늘의 우리 (us, today)", size: 240, art: { kind: "today" } },
 ];
 
 export const stickerById = (id: string) => STICKERS.find((sticker) => sticker.id === id)!;
@@ -101,8 +87,7 @@ export interface PlacedSticker {
 
 /** Width and height of the art for a given size. */
 export function stickerBox(sticker: PlacedSticker) {
-  const text = stickerById(sticker.id).text;
-  return { w: sticker.size, h: text ? sticker.size * Math.min(1, 1.25 / text.length + 0.12) : sticker.size };
+  return { w: sticker.size, h: sticker.size * (stickerById(sticker.id).tall ?? 1) };
 }
 
 /** Stickers are smaller on a strip, which is half as wide as a card. */
@@ -126,10 +111,12 @@ export function refit(stickers: PlacedSticker[], from: Layout, to: Layout): Plac
  */
 export function freeSpot(layout: Layout, id: string, size: number, placed: PlacedSticker[], people: (number[] | undefined)[]) {
   const costs = layout.cells.map((_, i) => costOfCovering(people[i]));
+  const first = layout.cells[0];
+  const last = layout.cells[layout.cells.length - 1];
   const cost = (x: number, y: number) => {
     if (x < 0 || y < 0 || x > layout.width || y > layout.height) return 40;
-    // The name on top and the caption, date and code below.
-    if (y < layout.header || y > layout.height - layout.footer) return 5;
+    // The border around the photos carries the name, the caption, the date and the code.
+    if (y < first.y || y > last.y + last.h || x < first.x || x > last.x + last.w) return 5;
     const at = layout.cells.findIndex((cell) => x >= cell.x && y >= cell.y && x < cell.x + cell.w && y < cell.y + cell.h);
     if (at < 0) return 0;
     const cell = layout.cells[at];
@@ -178,64 +165,55 @@ function costOfCovering(person: number[] | undefined) {
 
 const images = new Map<string, HTMLImageElement>();
 export async function loadStickerImages() {
-  await Promise.all(STICKERS.filter((s) => s.image && !images.has(s.id)).map(async (s) => {
+  await Promise.all(STICKERS.map(async ({ id, art }) => {
+    if (art.kind !== "picture" || images.has(id)) return;
     const image = new Image();
-    image.src = s.image!;
+    image.src = art.src;
     try {
       await image.decode();
-      images.set(s.id, image);
+      images.set(id, image);
     } catch {
       // The rest of the tray still works without the cat.
     }
   }));
 }
 
-export function drawSticker(ctx: CanvasRenderingContext2D, sticker: PlacedSticker, handFont: string) {
-  const def = stickerById(sticker.id);
-  ctx.save();
-  ctx.translate(sticker.x, sticker.y);
-  ctx.rotate(sticker.turn);
-  if (def.text) {
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.lineJoin = "round";
-    ctx.font = `700 100px ${handFont}`;
-    const scale = (sticker.size * 0.88) / ctx.measureText(def.text).width;
-    ctx.scale(scale, scale);
-    ctx.lineWidth = 22;
-    ctx.strokeStyle = "#fffefb";
-    ctx.strokeText(def.text, 0, 4);
-    ctx.fillStyle = def.ink!;
-    ctx.fillText(def.text, 0, 4);
-  } else if (def.image) {
-    const image = images.get(def.id);
-    if (image) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, -sticker.size / 2, -sticker.size / 2, sticker.size, sticker.size);
-    }
-  } else {
-    ctx.scale(sticker.size / 100, sticker.size / 100);
-    ctx.translate(-50, -50);
-    ctx.lineCap = ctx.lineJoin = "round";
-    const paths = def.shapes!.map((shape) => ({ ...shape, path: new Path2D(shape.d) }));
-    if (def.cut) {
-      ctx.strokeStyle = "#fffefb";
-      for (const shape of paths) {
-        ctx.lineWidth = (shape.width ?? 0) + 8;
-        ctx.stroke(shape.path);
-      }
-    }
-    for (const shape of paths) {
-      if (shape.fill) {
-        ctx.fillStyle = shape.fill;
-        ctx.fill(shape.path);
-      }
-      if (shape.stroke) {
-        ctx.strokeStyle = shape.stroke;
-        ctx.lineWidth = shape.width!;
-        ctx.stroke(shape.path);
-      }
-    }
+const sprites = new Map<string, Sprite>();
+
+/** The finished sticker at one of a few sizes, at least as large as it is shown. */
+function spriteOf(def: StickerDef, pixels: number) {
+  const size = [96, 192, 384, 768].find((step) => step >= pixels * 0.9) ?? 1152;
+  const key = `${def.id}-${size}`;
+  let sprite = sprites.get(key);
+  if (!sprite) {
+    sprite = makeSticker(def.art, !!def.worn, size, images.get(def.id));
+    if (def.art.kind === "picture" && !images.has(def.id)) return sprite;
+    sprites.set(key, sprite);
+    if (sprites.size > 60) sprites.delete(sprites.keys().next().value!);
   }
+  return sprite;
+}
+
+/** Draws a sticker where it was stuck. The context is in print pixels. */
+export function drawSticker(ctx: CanvasRenderingContext2D, sticker: PlacedSticker) {
+  const { a, b } = ctx.getTransform();
+  const whole = sticker.size * (1 + (MARGIN * 2) / 100);
+  const { art, shadow } = spriteOf(stickerById(sticker.id), whole * Math.hypot(a, b));
+  const lay = (picture: HTMLCanvasElement, dx: number, dy: number) => {
+    ctx.save();
+    ctx.translate(sticker.x + dx, sticker.y + dy);
+    ctx.rotate(sticker.turn);
+    ctx.drawImage(picture, -whole / 2, -whole / 2, whole, whole);
+    ctx.restore();
+  };
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  if (shadow) {
+    ctx.globalAlpha = 0.42;
+    lay(shadow, sticker.size * 0.007, sticker.size * 0.013);
+    ctx.globalAlpha = 1;
+  }
+  lay(art, 0, 0);
   ctx.restore();
 }
