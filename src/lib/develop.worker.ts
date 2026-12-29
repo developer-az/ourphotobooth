@@ -4,7 +4,6 @@ import { standBoth, type Deep, type Head } from "./depth";
 import { boxMean } from "./filters";
 import type { Reading, Scene } from "./light";
 import { agreesWithLive, usableMatte } from "./matte";
-import { loadModnet } from "./modnet";
 
 /** One plain camera frame. `rough` is the live view's mask of it, or null where no cut-out ran. */
 export interface Take {
@@ -29,8 +28,8 @@ export interface DevelopJob {
 }
 
 /** "warm" loads the model ahead of the first photo. */
-export type DevelopOrder = "warm" | { scene: Scene & { deep: Deep } } | DevelopJob;
-export type DevelopReply = { id: number; picture: ArrayBuffer; flipped: ArrayBuffer; time: number } | { problem: "model" } | { problem: "job"; id: number };
+export type DevelopOrder = "warm" | { model: ArrayBuffer | null } | { scene: Scene & { deep: Deep } } | DevelopJob;
+export type DevelopReply = "model" | { id: number; picture: ArrayBuffer; flipped: ArrayBuffer; time: number } | { problem: "model" } | { problem: "job"; id: number };
 
 const scope = self as unknown as {
   onmessage: (event: MessageEvent<DevelopOrder>) => void;
@@ -42,9 +41,15 @@ const ROUGH = 256;
 // Several threads need cross-origin isolation, which this site asks for. Browsers without it get one.
 env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1)) : 1;
 let session: Promise<InferenceSession> | null = null;
+let supply: (bytes: ArrayBuffer | null) => void;
 const model = () => {
-  // The still and GIF workers can have separate lifetimes. Reuse the bytes across both and later visits.
-  session ??= loadModnet().then((bytes) => InferenceSession.create(bytes, { executionProviders: ["wasm"] }));
+  session ??= new Promise<ArrayBuffer | null>((resolve) => {
+    supply = resolve;
+    scope.postMessage("model");
+  }).then((bytes) => {
+    if (!bytes) throw new Error("Fine matte unavailable");
+    return InferenceSession.create(bytes, { executionProviders: ["wasm"] });
+  });
   return session;
 };
 
@@ -290,6 +295,10 @@ let queue: Promise<unknown> = Promise.resolve();
 scope.onmessage = ({ data }) => {
   if (data === "warm") {
     model().catch(() => {});
+    return;
+  }
+  if ("model" in data) {
+    supply(data.model);
     return;
   }
   if ("scene" in data) {

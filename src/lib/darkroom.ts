@@ -5,6 +5,7 @@ import type { DevelopJob, DevelopOrder, DevelopReply, Take } from "./develop.wor
 import type { Reading, Scene } from "./light";
 import { loadRoom, sceneOf } from "./rooms";
 import { usableMatte } from "./matte";
+import { loadModnet } from "./modnet";
 
 interface Frame extends Take {
   flipped?: ImageData;
@@ -36,6 +37,7 @@ interface Plan {
  */
 export class Darkroom {
   private worker: Worker | null = null;
+  private model: Promise<ArrayBuffer | null> | null = null;
   private broken = false;
   private quick = false;
   private scenes: (Scene & { deep: Deep })[] = [];
@@ -89,7 +91,7 @@ export class Darkroom {
   private send(order: DevelopOrder) {
     if (this.broken) return;
     if (!this.worker) {
-      const job = order !== "warm" && !("scene" in order);
+      const job = order !== "warm" && "id" in order;
       if (!job && !this.shooting) return;
       try {
         this.worker = new Worker(new URL("./develop.worker.ts", import.meta.url));
@@ -98,7 +100,15 @@ export class Darkroom {
         if (job) this.settle(order.id, null);
         return;
       }
-      this.worker.onmessage = ({ data }: MessageEvent<DevelopReply>) => {
+      const worker = this.worker;
+      worker.onmessage = async ({ data }: MessageEvent<DevelopReply>) => {
+        if (data === "model") {
+          // Workers can restart between stills and GIFs. Keep one copy for this visit even without storage.
+          this.model ??= loadModnet().catch(() => null);
+          const model = await this.model;
+          if (this.worker === worker) worker.postMessage({ model } satisfies DevelopOrder);
+          return;
+        }
         if ("problem" in data) {
           if (data.problem === "model") this.quick = true;
           else this.settle(data.id, null);
@@ -228,6 +238,7 @@ export class Darkroom {
   }
 
   close() {
+    this.model = null;
     this.shooting = false;
     this.worker?.terminate();
     this.worker = null;
