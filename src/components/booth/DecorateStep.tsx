@@ -143,7 +143,7 @@ export default function DecorateStep({ layout, frames, shots, design, onDesign, 
                 </div>
                 <div className={styles.extras}>
                   <Switch on={design.showDate} onChange={(showDate) => set({ showDate })}><span lang="ko">날짜</span> Date</Switch>
-                  <Switch on={design.showQr} onChange={(showQr) => set({ showQr })}>QR code <small>Opens this website, not your photos</small></Switch>
+                  <Switch on={design.showQr} onChange={(showQr) => set({ showQr })}>QR code</Switch>
                 </div>
               </>
             )}

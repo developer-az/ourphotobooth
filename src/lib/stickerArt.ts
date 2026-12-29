@@ -235,8 +235,8 @@ const along = ([a, b, c, d]: Curve, t: number): Point => {
 function satin(ctx: Ctx, colour: Colour, one: Curve, two: Curve, bulge: Point, light: (s: number, t: number) => number, end?: (t: number) => number) {
   // Fine enough for the size it is drawn at.
   const fine = ctx.getTransform().a;
-  const along1 = Math.min(96, Math.max(20, Math.round(fine * 13)));
-  const across = Math.min(72, Math.max(16, Math.round(fine * 10)));
+  const along1 = Math.min(150, Math.max(24, Math.round(fine * 26)));
+  const across = Math.min(110, Math.max(20, Math.round(fine * 20)));
   const spot = (s: number, t: number): Point => {
     const reach = s * (end ? end(t) : 1);
     const a = along(one, reach);
@@ -250,7 +250,7 @@ function satin(ctx: Ctx, colour: Colour, one: Curve, two: Curve, bulge: Point, l
       const shine = Math.max(0, v - 1);
       const [r, g, b] = colour.map((c) => Math.round(Math.min(255, c * Math.min(1, v) ** (0.7 + 1.1 * (1 - c / 255)) + (255 - c) * Math.min(1, shine))));
       ctx.fillStyle = ctx.strokeStyle = `rgb(${r},${g},${b})`;
-      ctx.lineWidth = Math.max(0.35, 0.9 / fine);
+      ctx.lineWidth = 0.8 / fine;
       ctx.beginPath();
       for (const [x, y] of [spot(i / along1, j / across), spot((i + 1) / along1, j / across), spot((i + 1) / along1, (j + 1) / across), spot(i / along1, (j + 1) / across)]) ctx.lineTo(x, y);
       ctx.closePath();
@@ -495,7 +495,7 @@ function dieCut(art: HTMLCanvasElement, unit: number) {
 
 /** The outline as a soft shade. It is laid down separately, so it always falls the same way, however the sticker is turned. */
 function shadowOf(art: HTMLCanvasElement) {
-  const small = makeCanvas(Math.max(24, art.width / 4), Math.max(24, art.height / 4));
+  const small = makeCanvas(Math.max(64, art.width / 4), Math.max(64, art.height / 4));
   const ctx = context(small, { willReadFrequently: true });
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(art, 0, 0, small.width, small.height);

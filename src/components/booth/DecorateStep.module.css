@@ -307,9 +307,22 @@
     flex: 0 0 82px;
   }
 
+  .frames {
+    align-items: flex-start;
+  }
+
   .frames button {
     flex: 0 0 66px;
     white-space: nowrap;
+  }
+
+  .frames button > span:nth-child(2) {
+    margin-top: 5px;
+    font-size: 14px;
+  }
+
+  .mini {
+    width: 58px;
   }
 
   .extras {
@@ -486,6 +499,14 @@
 
   .panel {
     padding: 10px 14px;
+  }
+
+  .mini {
+    width: 50px;
+  }
+
+  .page[data-strip] .mini {
+    width: 32px;
   }
 
   .stickers {
