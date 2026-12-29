@@ -3,6 +3,7 @@ import { followEdges, liftOut, quickEdge, resize, shrinkPicture, type Picture } 
 import { standBoth, type Deep, type Head } from "./depth";
 import { boxMean } from "./filters";
 import type { Reading, Scene } from "./light";
+import { agreesWithLive, usableMatte } from "./matte";
 
 /** One plain camera frame. `rough` is the live view's mask of it, or null where no cut-out ran. */
 export interface Take {
@@ -81,7 +82,8 @@ async function matte({ data, width: w, height: h }: Picture, { smooth, area, bla
   }
   const net = await model();
   const result = await net.run({ [net.inputNames[0]]: new Tensor("float32", input, [1, 3, mh, mw]) });
-  return resize(result[net.outputNames[0]].data as Float32Array, mw, mh, w, h);
+  const mask = result[net.outputNames[0]].data as Float32Array;
+  return usableMatte(mask, mw, mh) ? resize(mask, mw, mh, w, h) : null;
 }
 
 /** Marks the room that can be reached from the picture's border without crossing the visitor. */
@@ -205,14 +207,16 @@ async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, 
   };
   const grainy = noise > 0.9;
   let found = await matte(full, { smooth: grainy ? 1 : 0, area: grainy ? 0.6 : 1, black: 0, gain: 1 });
+  if (!found) return null;
   // A piece of the visitor seems to be missing. A calmer, brighter picture shows whether it really is one.
   if (lost(found) > 0.01) {
     const second = await matte(full, { smooth: grainy ? 2 : 1, area: 0.6, black, gain: Math.max(1.1, gain) });
-    if (lost(second) < lost(found) * 0.5) found = found.map((v, i) => Math.max(v, second[i]));
+    if (second && lost(second) < lost(found) * 0.5) found = found.map((v, i) => Math.max(v, second[i]));
   }
   // Now and then the model finds hardly anything. Then the live edge has to do.
   if (lost(found) > 0.35) return null;
   const live = Float32Array.from(rough, (v) => v / 255);
+  if (!agreesWithLive(found, resize(live, ROUGH, ROUGH, w, h))) return null;
   dropWall(found, live, full);
   const alpha = followEdges(found, full, full, { radius: 2, epsilon: 0.0004, low: 0.12, high: 0.92 });
   // The matte is drawn finely but can leave a hole in dark clothes. A hole has
@@ -283,8 +287,9 @@ async function develop({ id, roll, picture, width, height, rough, reading, head,
       return null;
     });
   }
-  alpha ??= quickEdge(rough, ROUGH, full, 255);
+  if (!alpha || !usableMatte(alpha, width, height)) alpha = quickEdge(rough, ROUGH, full, 255);
   calm(alpha, full, roll);
+  if (!usableMatte(alpha, width, height)) throw new Error("Invalid matte");
   liftOut(full, alpha);
   const flipped = standBoth(full, scene, reading, head).flipped.data.buffer as ArrayBuffer;
   scope.postMessage({ id, picture, flipped, time: performance.now() - started }, [picture, flipped]);

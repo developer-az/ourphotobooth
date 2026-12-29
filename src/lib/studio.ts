@@ -4,6 +4,7 @@ import { findHead, shiftRoom, standBoth, type Deep, type Head, type Pair } from 
 import type { Take } from "./develop.worker";
 import { readLight, stand, steady, type Reading, type Scene } from "./light";
 import { context, makeCanvas } from "./random";
+import { usableMatte } from "./matte";
 import { PLACES } from "./shots";
 
 /** The person model looks at a square of this size and answers with one. */
@@ -107,15 +108,18 @@ export class Studio {
       this.coverage = null;
       this.previous = null;
       ctx.drawImage(this.frame, 0, 0);
-      return;
+      return true;
     }
     const { width: ew, height: eh } = this.edge;
     const ectx = context(this.edge, { willReadFrequently: true });
     ectx.drawImage(this.frame, 0, 0, ew, eh);
     const picture = ectx.getImageData(0, 0, ew, eh);
     const mask = this.look(segmenter);
-    this.follow(mask);
+    if (!mask) return false;
     const alpha = quickEdge(mask, LOOK, picture);
+    if (!usableMatte(alpha, ew, eh)) return false;
+    this.previous = mask;
+    this.follow(mask);
     if (!this.reading || this.frames++ % READ_EVERY === 0) this.reading = steady(this.reading, readLight(picture, alpha));
     liftOut(picture, alpha);
     this.lifted = picture;
@@ -129,6 +133,7 @@ export class Studio {
     this.timings.push(performance.now() - started);
     if (this.timings.length > 16) this.timings.shift();
     if (!this.easy && this.pace > STRAINED) this.easy = true;
+    return true;
   }
 
   /** The picture on screen at full size: smooth along the edge, and the camera's own sharp pixels inside it. */
@@ -154,14 +159,13 @@ export class Studio {
       const person = masks?.[masks.length - 1];
       if (person) found = new Float32Array(person.getAsFloat32Array());
     });
-    if (!found) throw new Error("No mask was returned");
+    if (!found) return null;
     const mask: Float32Array = found;
-    if (mask.length !== LOOK * LOOK || !mask.every(Number.isFinite)) throw new Error("Invalid person mask");
+    if (!usableMatte(mask, LOOK, LOOK, this.previous)) return null;
 
     // Steady the edge between frames, but follow real movement at once.
     const prev = this.previous;
     if (prev) for (let i = 0; i < mask.length; i++) if (Math.abs(mask[i] - prev[i]) <= 0.35) mask[i] = prev[i] * 0.45 + mask[i] * 0.55;
-    this.previous = mask;
     return mask;
   }
 

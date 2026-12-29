@@ -121,6 +121,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
     let cutting: ImageSegmenter | null = null;
     let ready = booth === "own";
     let nextRender = 0;
+    let missed = 0;
     let frame = 0;
     let lastTime = -1;
     let nextMotion = 0;
@@ -216,7 +217,11 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
         lastTime = view.currentTime;
         try {
           studio.mirrored = mirrored.current;
-          studio.render(view, cutting);
+          if (!studio.render(view, cutting)) {
+            if (++missed >= 3) fail();
+            return;
+          }
+          missed = 0;
           nextRender = now + studio.interval;
           if (now >= nextMotion) {
             nextMotion = now + MOTION_EVERY;
@@ -233,7 +238,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
         }
         setEmpty(studio.coverage !== null && studio.coverage < 0.015);
       }
-      if (!run.on || lastTime < 0 || now < run.holdUntil) return;
+      if (missed || !run.on || lastTime < 0 || now < run.holdUntil) return;
       const left = run.deadline - now;
       const second = Math.ceil(left / 1000);
       if (left <= 0) {

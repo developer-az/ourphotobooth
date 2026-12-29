@@ -4,6 +4,7 @@ import { standBoth, type Deep, type Pair } from "./depth";
 import type { DevelopJob, DevelopOrder, DevelopReply, Take } from "./develop.worker";
 import type { Reading, Scene } from "./light";
 import { loadRoom, sceneOf } from "./rooms";
+import { usableMatte } from "./matte";
 
 interface Frame extends Take {
   flipped?: ImageData;
@@ -200,6 +201,7 @@ export class Darkroom {
     const scene = this.scenes.find((item) => item.width === picture.width && item.height === picture.height);
     if (!scene || !rough) return null;
     const alpha = quickEdge(rough, Math.sqrt(rough.length), picture, 255);
+    if (!usableMatte(alpha, picture.width, picture.height)) return null;
     liftOut(picture, alpha);
     return standBoth(picture, scene, reading, head);
   }
