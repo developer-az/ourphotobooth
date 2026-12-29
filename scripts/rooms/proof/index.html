@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Room proof</title>
+<style>body{margin:0;background:#111;color:#eee;font:15px/1.4 system-ui}main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}canvas{display:block;width:100%;touch-action:none;cursor:grab}
+#ball{height:min(68vh,760px);background:center/cover}nav button{font:inherit;padding:10px 16px;margin-right:6px}
+#cells{display:flex;overflow:hidden;gap:12px;align-items:flex-start}.cell{position:relative;overflow:hidden;height:440px}.cell canvas{height:100%}.cell img{position:absolute;height:108.7%;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+</style><main><nav><button data-room="elevator">Elevator</button><button data-room="sky">Sky blue</button><button id="tilt">Look around by tilting</button> <span id="rate"></span></nav>
+<canvas id="ball" tabindex="0" role="application" aria-label="Look around the booth. Drag or use the arrow keys."></canvas>
+<div id="cells"><div class="cell" style="aspect-ratio:.716"><canvas></canvas><img alt=""></div><div class="cell" style="aspect-ratio:1.456"><canvas></canvas><img alt=""></div></div></main>
+<script type="module">
+import { sphere, backdrop } from "./viewer.js";
+const room = new URLSearchParams(location.search).get("room") || "elevator";
+document.querySelectorAll("[data-room]").forEach((b) => (b.onclick = () => (location.search = "?room=" + b.dataset.room)));
+const ball = document.querySelector("#ball");
+ball.style.backgroundImage = `url(${room}/still.webp)`;
+const t0 = performance.now();
+const view = await sphere(ball, { large: `${room}/sphere-6144.webp`, small: `${room}/sphere-4096.webp` }, { yaw: +(new URLSearchParams(location.search).get("yaw") || 0) });
+window.view = view; window.ready = performance.now() - t0;
+document.querySelector("#tilt").onclick = () => view?.tilt();
+const info = await (await fetch(`${room}/room.json`)).json();
+const cells = [...document.querySelectorAll(".cell")];
+window.shift = await Promise.all(cells.map((c) => { c.querySelector("img").src = `${room}/person.webp`; return backdrop(c.querySelector("canvas"), { picture: `${room}/backdrop.webp`, depth: `${room}/depth.webp`, inverse: info.inverseDepth }); }));
+window.place = (x, y) => { shift.forEach((s) => s?.(x, y)); cells.forEach((c) => (c.querySelector("img").style.transform = `translate(calc(-50% + ${x * 14}%), calc(-50% + ${y * 6}%))`)); };
+place(0, 0);
+document.querySelector("#cells").onpointermove = (e) => place((e.clientX / innerWidth) * 2 - 1, 0);
+document.title = "ready";
+</script></html>
