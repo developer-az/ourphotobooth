@@ -13,8 +13,8 @@ export interface Sheet {
 }
 
 /** Output pixels per print pixel. The visitor's own print always uses 1, so the preview and the file show the same paper. */
-export type Grade = 1 | 0.5 | 0.25;
-export const gradeFor = (scale: number): Grade => (scale <= 0.25 ? 0.25 : scale <= 0.55 ? 0.5 : 1);
+export type Grade = 1 | 0.5 | 0.25 | 0.125;
+export const gradeFor = (scale: number): Grade => (scale <= 0.125 ? 0.125 : scale <= 0.25 ? 0.25 : scale <= 0.55 ? 0.5 : 1);
 
 /** Full sheets take 9 to 17 MB each, so only the last few stay. */
 const KEEP = 4;
@@ -81,7 +81,7 @@ export function loadSheet(frame: FrameId, layout: LayoutId, grade: Grade) {
 
 /** The sheet if it is there already, or else a coarser or finer one to show meanwhile. */
 export function sheetAtHand(frame: FrameId, layout: LayoutId, grade: Grade) {
-  for (const g of [grade, 1, 0.5, 0.25] as const) {
+  for (const g of [grade, 1, 0.5, 0.25, 0.125] as const) {
     const sheet = ready.get(keyOf(frame, layout, g));
     if (sheet) return sheet;
   }

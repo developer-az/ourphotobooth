@@ -8,10 +8,10 @@ Everything happens on the visitor's device. Camera pictures are never uploaded, 
 
 1. **Entrance.** The shop wall and the mirror. One way in.
 2. **Booth.** Sky blue, navy, red box, elevator, or your own room without a backdrop. You stand inside the booth and look around it: drag, use the arrow keys, or on a phone tap once and move it.
-3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
+3. **Frame.** The paper: 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card. And the frame on it: Studio white, Gallery black, Lift steel, Contact film, Hanji, Jelly, Admission and, from December to February, First snow. Each booth starts with the frame that suits it.
 4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
-6. **Decorate.** Tone filters, a flip that turns the visitors around, so writing on their clothes can be read, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
+6. **Decorate.** Tone filters, a flip that turns the visitors around, so writing on their clothes can be read, another frame, stickers, a caption, the date and, switched off at first, a QR code to this site.
 7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet, and the preview shows that sheet when you choose it. Phones use the share sheet, so prints can go straight to Photos.
 
 The browser's Back button goes one step back. Once there is a cut, leaving the visit asks first, because the photos only exist on that page.
@@ -46,13 +46,17 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 - **GIFs.** One palette for the whole film, a fixed fine dither, and only pixels that really changed are drawn again. That keeps the wall still and the file small.
 - **Several threads.** `next.config.ts` asks for cross-origin isolation, so browsers can develop photos on up to four threads. This means pages cannot embed anything from another site.
 - **One print renderer.** `renderPrint` draws the editor preview, the PNG, the JPG and every GIF frame.
+- **A frame is a small layout of its own.** `frames.ts` gives each one its photo sizes on every paper, its material, and places for the name, the caption, the date and the code. The camera shoots in the shape of the chosen frame. If the visitor changes the frame afterwards, `crop` trims the photos a little and keeps heads whole.
+- **Materials are computed, not pictures.** Paper, steel, film and jelly are height fields lit from the top left (`materials.ts`). A full sheet takes a quarter of a second, so `sheets.ts` makes it once, in a worker, and keeps it. Little prints use a coarser sheet.
+- **Stickers are made the same way.** `stickerArt.ts` inflates, presses or folds a shape, lays it on white vinyl and cuts around it. The shadow is separate, so it falls the same way however a sticker is turned.
+- **Print type loads with the booth only.** `src/app/booth/layout.tsx` brings it, split into small Korean ranges, and nothing is drawn or saved before the ranges in use are there. The name and the word stickers are outlines and need no font.
 - **Filters are pixel maths.** Safari does not reliably support `ctx.filter`, so nothing uses it.
 - **A booth waits for its backdrop.** The first masked frame enables Start. Slow devices reduce live resolution and frame rate. A failure pauses the shoot and keeps completed cuts. Switching to My room asks for confirmation and starts a separate set of cuts. If fine processing fails, stills and motion keep their live masks. As with any person model, the edge can include parts of the surroundings.
 - **The booths are 3D rooms.** Each is modelled at true size and path traced once, in advance. `scripts/rooms` holds the models and every step. The site only loads finished pictures: a 360 degree view for the Booth step, and the booth camera's view with a depth map for the Shoot step. Only the chosen booth's large files load, about 0.2 to 0.6 MB on a phone and 0.4 to 1.1 MB on a computer.
 - **The background has depth.** `depth.ts` shifts near things more than far ones as the visitor's head moves, a few pixels and slowly. Each photo and GIF frame remembers the head position it was shown with, so it is developed with the same background. It stands still when the visitor asks for reduced motion.
 - **A flip turns only the visitor.** Every photo and GIF frame is finished twice, the second time with the visitor mirrored in front of the same room, with a new shadow and new light. So the lift's floor number always reads correctly. In your own room there is no cut-out, and the whole picture turns.
 - **The 360 view has no library.** `sphere.ts` is one small WebGL shader. Until its picture has loaded, or without WebGL, a still from the same angle stands in.
-- **Other art is drawn in code.** Visitors on sample prints, frames and stickers are canvas or SVG, and so is "my room". The two cats are pixel images.
+- **Other art is drawn in code.** The name, the visitors on sample prints, frames and stickers are canvas or SVG, and so is "my room". The two cats are pixel images.
 
 ## Project structure
 
@@ -60,11 +64,11 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 scripts/copy-mediapipe.mjs   Copies the MediaPipe runtime into public/
 public/mediapipe/            Live person model and its licence
 public/matte/                Model that finishes the photos, and its licence
-public/stickers/             The shop cat
+public/stickers/             The shop cat, and a picture of seven stickers for the entrance counter
 public/rooms/                Pictures of the four booths, made by scripts/rooms
 scripts/rooms/               The booths as 3D models, and how to render them
 public/licenses.txt          Licence texts of everything in the table below
-src/app/                     Entrance page, booth page, global styles
+src/app/                     Entrance page, booth page, global styles, icons and share image
 src/components/ShopWall.tsx  The wall of prints on the entrance
 src/components/BackGate.tsx  Hears Back before the router does
 src/components/booth/        One component per step, held together by Visit.tsx;
@@ -80,8 +84,13 @@ src/lib/
   light.ts                   The booth's light on the visitor
   darkroom.ts,
   develop.worker.ts          Photos and GIF frames, developed in the background
-  layouts.ts, finishes.ts    Print geometry and frame finishes
-  filters.ts, stickers.ts    Tones and sticker art
+  layouts.ts, frames.ts      Sizes of paper, and the frames
+  materials.ts, sheets.ts,
+  sheet.worker.ts            Paper, steel, film and jelly, made once and kept
+  wordmark.ts                The name and the seal as drawn lines
+  filters.ts                 Tones
+  stickers.ts, stickerArt.ts,
+  letters.ts                 The sticker tray, how stickers are made, and their lettering
   print.ts                   The print renderer
   export.ts, gif.worker.ts   PNG, JPG, GIF and the share sheet
   sound.ts                   Synthesised booth sounds
@@ -100,7 +109,8 @@ The full licence texts are in `public/licenses.txt`, linked from the entrance pa
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF encoding | MIT |
 | [ambientCG](https://ambientcg.com) surfaces and [Poly Haven](https://polyhaven.com) props, listed in `scripts/rooms/README.md` | Materials and a few objects inside the 3D booths. Only rendered pictures ship | CC0 |
 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars | Test visitors while building the booths. Nothing of them ships | MIT |
-| Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site. Gothic A1 Regular also supplies the lettering rendered into the booths. | SIL OFL 1.1 |
+| Gothic A1, Gaegu, Gowun Batang, IBM Plex Mono | Type, downloaded at build time and served from this site. Gothic A1 Regular also supplies the lettering rendered into the booths. | SIL OFL 1.1 |
+| Jua, Black Han Sans, Song Myung, Gowun Batang Bold | A few letters as outlines in `src/lib/letters.ts`, for the word stickers | SIL OFL 1.1 |
 
 **Keep `@mediapipe/tasks-vision` pinned to 0.10.35.** From version 1.0.0 the package reports usage metrics to Google. The version used here has no such code. As a second guard, `next.config.ts` sends a Content Security Policy that limits connections, images, media and forms to this site.
 

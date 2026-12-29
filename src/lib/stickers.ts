@@ -182,7 +182,7 @@ const sprites = new Map<string, Sprite>();
 
 /** The finished sticker at one of a few sizes, at least as large as it is shown. */
 function spriteOf(def: StickerDef, pixels: number) {
-  const size = [96, 192, 384, 768].find((step) => step >= pixels * 0.9) ?? 1152;
+  const size = [96, 192, 288, 384, 768].find((step) => step >= pixels * 0.9) ?? 1152;
   const key = `${def.id}-${size}`;
   let sprite = sprites.get(key);
   if (!sprite) {

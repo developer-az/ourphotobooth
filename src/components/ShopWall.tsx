@@ -9,7 +9,6 @@ import { seeded } from "@/lib/random";
 import { loadWalls } from "@/lib/rooms";
 import { samplePrint } from "@/lib/samples";
 import { gradeFor, loadSheet } from "@/lib/sheets";
-import { drawSticker } from "@/lib/stickers";
 import styles from "./ShopWall.module.css";
 
 const PRINTS: [LayoutId, BoothId, FrameId, boolean?][] = [
@@ -38,8 +37,11 @@ function paintWall(ctx: Ctx, w: number, h: number, counterTop: number) {
   ctx.fillRect(0, counterTop - 70, w, 70);
 }
 
+/** What lies in the bins, side by side in one picture made from the sticker art. Working the stickers out here would keep the wall waiting. */
+const PROPS = { src: "/stickers/counter.webp", names: ["bunny-ears", "bow", "cat-ears", "crown", "bow-black", "heart", "bear"], cell: 288 };
+
 /** White prop counter: open bins on top, locker doors with little keys below. */
-function paintCounter(ctx: Ctx, w: number, h: number, top: number) {
+function paintCounter(ctx: Ctx, w: number, h: number, top: number, props: HTMLImageElement) {
   const depth = Math.min(46, (h - top) * 0.26);
   const face = depth * 0.95;
   ctx.fillStyle = "#cfd3d6";
@@ -52,17 +54,18 @@ function paintCounter(ctx: Ctx, w: number, h: number, top: number) {
   ctx.fillStyle = "#fbfbfb";
   ctx.fillRect(0, top, w, 6);
   const bin = w < 700 ? w / 2 : w / 4;
-  const props = ["bunny-ears", "bow", "cat-ears", "crown", "bow-black", "heart", "bear"];
   for (let i = 0; i * bin < w; i++) {
-    props.forEach((id, k) => {
-      const size = depth * (id.includes("ears") ? 2.5 : 1.5);
+    PROPS.names.forEach((id, k) => {
+      const size = depth * (id.includes("ears") ? 2.5 : 1.5) * 1.26;
       const x = i * bin + bin * (0.14 + k * 0.125) + ((i * 37 + k * 17) % 13);
-      if ((i + k) % 3 === 0 || (i === 0 && k < 5)) return;
+      if (!props.naturalWidth || (i + k) % 3 === 0 || (i === 0 && k < 5)) return;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, top - 60, w, 60 + depth);
       ctx.clip();
-      drawSticker(ctx, { key: 0, id, x, y: top + depth * 0.62, size, turn: ((i * 5 + k * 3) % 7) / 7 - 0.4 });
+      ctx.translate(x, top + depth * 0.62);
+      ctx.rotate(((i * 5 + k * 3) % 7) / 7 - 0.4);
+      ctx.drawImage(props, k * PROPS.cell, 0, PROPS.cell, PROPS.cell, -size / 2, -size / 2, size, size);
       ctx.restore();
     });
     ctx.fillStyle = "#f4f5f5";
@@ -158,6 +161,9 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
     const today = framesOn(new Date()).map(({ id }) => id);
     const prints = PRINTS.map((print): (typeof PRINTS)[number] => (today.includes(print[2]) ? print : [print[0], print[1], "gallery"]));
 
+    const props = new Image();
+    props.src = PROPS.src;
+
     const draw = async () => {
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
@@ -165,13 +171,13 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
       if (!live || !w || !h || last === `${w}x${h}`) return;
       last = `${w}x${h}`;
       const card = w < 700 ? 52 : Math.min(92, w * 0.058);
+      const top = h * (h <= 520 && w > h ? 0.83 : w <= 700 ? 0.79 : 0.75);
       await Promise.all(prints.map(([layout, , frame]) => loadSheet(frame, layout, gradeFor(scaleOf(card, ratio)))));
       if (!live || last !== `${w}x${h}`) return;
       canvas.width = w * ratio;
       canvas.height = h * ratio;
       const ctx = canvas.getContext("2d")!;
       ctx.scale(ratio, ratio);
-      const top = h * (h <= 520 && w > h ? 0.83 : w <= 700 ? 0.79 : 0.75);
       paintWall(ctx, w, h, top);
 
       const mirror = document.getElementById(mirrorId)!.getBoundingClientRect();
@@ -204,7 +210,7 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
           art.width = art.height = 0;
         }
       }
-      paintCounter(ctx, w, h, top);
+      paintCounter(ctx, w, h, top, props);
       canvas.dataset.ready = "true";
     };
 
@@ -212,7 +218,7 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
       if (canvas.dataset.loaded) draw();
     });
     observer.observe(canvas);
-    Promise.all([loadPrintFonts(), loadWalls(PRINTS.map(([, booth]) => booth))]).then(() => {
+    Promise.all([props.decode().catch(() => {}), loadPrintFonts(), loadWalls(PRINTS.map(([, booth]) => booth))]).then(() => {
       canvas.dataset.loaded = "true";
       draw();
     });

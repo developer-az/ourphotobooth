@@ -8,6 +8,7 @@ const sans = Gothic_A1({ variable: "--font-sans", weight: ["200", "400", "600"],
 const hand = Gaegu({ variable: "--font-hand", weight: "400", preload: false });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://ourphotobooth.vercel.app"),
   title: "OurPhotobooth",
   description: "A Korean-style self photo studio in your browser. Pick a booth, shoot, choose your cuts, decorate and print.",
 };

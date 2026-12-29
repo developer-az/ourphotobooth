@@ -107,13 +107,13 @@ function soften(src: Float32Array, w: number, h: number, r: number) {
  * the fine grid keeps a clean outline.
  */
 function balloon(depth: Float32Array, w: number, h: number, top: number) {
-  const n = 96;
+  const n = Math.min(96, Math.max(48, Math.round(w / 3)));
   const skin = new Float32Array((n + 2) * (n + 2));
   const near = new Float32Array(skin.length);
   const at = (x: number, y: number) => (y + 1) * (n + 2) + x + 1;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) near[at(x, y)] = depth[Math.floor(((y + 0.5) * h) / n) * w + Math.floor(((x + 0.5) * w) / n)] * (n / w);
   for (let i = 0; i < skin.length; i++) skin[i] = near[i] * 4;
-  for (let round = 0; round < 130; round++) {
+  for (let round = 0; round < n * 1.35; round++) {
     for (let i = n + 3; i < skin.length - n - 3; i++) if (near[i]) skin[i] += 1.9 * ((skin[i - 1] + skin[i + 1] + skin[i - n - 2] + skin[i + n + 2] + 1) / 4 - skin[i]);
   }
   // Just outside, take over the share of the neighbours, or the edge would sag.
