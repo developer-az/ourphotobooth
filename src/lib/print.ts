@@ -143,3 +143,25 @@ export function printCanvas(layout: Layout, design: Design, photos: (CanvasImage
   renderPrint(context(canvas), layout, design, photos, date, scale);
   return canvas;
 }
+
+/**
+ * Two strips on one 4 × 6 inch sheet, ready to cut down the middle.
+ * The preview and the saved sheet both come through here.
+ */
+export function renderSheet(...[ctx, layout, design, photos, date, scale]: Parameters<typeof renderPrint>) {
+  const strip = printCanvas(layout, design, photos, date, scale);
+  const { width, height } = strip;
+  ctx.drawImage(strip, 0, 0);
+  ctx.drawImage(strip, width, 0);
+  strip.width = strip.height = 0;
+  ctx.save();
+  ctx.strokeStyle = "rgba(120,128,138,.55)";
+  // A hairline: one pixel in the file, and never thinner than one on a small screen.
+  ctx.lineWidth = 1;
+  ctx.setLineDash([10 * scale, 10 * scale]);
+  ctx.beginPath();
+  ctx.moveTo(width, 0);
+  ctx.lineTo(width, height);
+  ctx.stroke();
+  ctx.restore();
+}

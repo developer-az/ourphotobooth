@@ -12,7 +12,7 @@ Everything happens on the visitor's device. Camera pictures are never uploaded, 
 4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
 6. **Decorate.** Tone filters, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
-7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet. Phones use the share sheet, so prints can go straight to Photos.
+7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet, and the preview shows that sheet when you choose it. Phones use the share sheet, so prints can go straight to Photos.
 
 The browser's Back button goes one step back. Once there is a cut, leaving the visit asks first, because the photos only exist on that page.
 

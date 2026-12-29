@@ -87,7 +87,7 @@ export default function PrintStep({ layout, shots, design, date, onBack, onAgain
 
   return (
     <div className={styles.page} data-out={out || undefined}>
-      <section className={styles.machine} style={{ "--ratio": layout.width / layout.height, "--time": `${PRINT_SECONDS}s` } as React.CSSProperties}>
+      <section className={styles.machine} data-strip={strip || undefined} style={{ "--ratio": layout.width / layout.height, "--time": `${PRINT_SECONDS}s` } as React.CSSProperties}>
         <div className={styles.front} aria-hidden="true">
           <span className={styles.lamp} />
           <span className={styles.panelText}>{out ? "PLEASE TAKE YOUR PHOTO" : "PRINTING"}</span>
@@ -95,8 +95,16 @@ export default function PrintStep({ layout, shots, design, date, onBack, onAgain
         </div>
         <div className={styles.slot} aria-hidden="true" />
         <div className={styles.chute}>
-          <div className={styles.print}>
-            <PrintCanvas layout={layout} design={work.design} photos={photos} date={date} label="Your finished print" />
+          <div className={styles.print} data-sheet={(strip && sheet) || undefined}>
+            <div className={styles.one}>
+              <PrintCanvas layout={layout} design={work.design} photos={photos} date={date} label="Your finished print" />
+            </div>
+            {strip && (
+              <div className={styles.pair}>
+                <PrintCanvas sheet layout={layout} design={work.design} photos={photos} date={date}
+                  label="Your finished print, two strips side by side on one sheet with a dashed line to cut along" />
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -116,7 +124,7 @@ export default function PrintStep({ layout, shots, design, date, onBack, onAgain
               <li key={kind.id}>
                 <button type="button" onClick={() => busy === null && save(kind.id)} aria-disabled={busy !== null}>
                   <b>{phone ? "Save" : "Download"} {kind.name}</b>
-                  <span>{busy === kind.id ? (kind.id === "gif" ? `Making it, ${Math.round(progress * 100)}%` : "Making it") : kind.about}</span>
+                  <span>{busy === kind.id ? (kind.id === "gif" ? `Making it, ${Math.round(progress * 100)}%` : "Making it") : kind.id === "gif" && strip && sheet ? "Moves, and is always one strip, not the sheet" : kind.about}</span>
                 </button>
               </li>
             ))}

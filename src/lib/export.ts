@@ -1,6 +1,6 @@
 import type { GifJob } from "./gif.worker";
 import { isStrip, type Layout } from "./layouts";
-import { loadPrintFonts, printCanvas, renderPrint, type Design } from "./print";
+import { loadPrintFonts, renderPrint, renderSheet, type Design } from "./print";
 import { context, makeCanvas } from "./random";
 import { developed, type Shot } from "./shots";
 import { loadStickerImages } from "./stickers";
@@ -15,31 +15,12 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The browser could not save the picture"))), type, quality));
 }
 
-/** Two strips on one 4 × 6 inch sheet, ready to cut down the middle. */
-function pairSheet(strip: HTMLCanvasElement) {
-  const sheet = makeCanvas(strip.width * 2, strip.height);
-  const ctx = context(sheet);
-  ctx.drawImage(strip, 0, 0);
-  ctx.drawImage(strip, strip.width, 0);
-  ctx.strokeStyle = "rgba(120,128,138,.55)";
-  ctx.lineWidth = 1;
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo(strip.width, 0);
-  ctx.lineTo(strip.width, strip.height);
-  ctx.stroke();
-  return sheet;
-}
-
 export async function exportStill(kind: "png" | "jpg", layout: Layout, design: Design, shots: Shot[], date: Date, sheet: boolean) {
   await Promise.all([loadPrintFonts(design.caption), loadStickerImages()]);
   const photos = shots.map((shot) => developed(shot.still, design.filter));
-  let canvas = printCanvas(layout, design, photos, date);
-  if (sheet && isStrip(layout)) {
-    const pair = pairSheet(canvas);
-    canvas.width = canvas.height = 0;
-    canvas = pair;
-  }
+  const pair = sheet && isStrip(layout);
+  const canvas = makeCanvas(layout.width * (pair ? 2 : 1), layout.height);
+  (pair ? renderSheet : renderPrint)(context(canvas), layout, design, photos, date, 1);
   try {
     return await toBlob(canvas, kind === "png" ? "image/png" : "image/jpeg", 0.94);
   } finally {
