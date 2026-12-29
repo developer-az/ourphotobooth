@@ -209,12 +209,10 @@
 .timer {
   display: flex;
   align-items: center;
-  border: 0;
   font-size: 15px;
 }
 
-.timer legend {
-  float: left;
+.timerName {
   margin-right: 10px;
 }
 
@@ -229,7 +227,7 @@
   opacity: 0;
 }
 
-.timer span {
+.timer label span {
   display: flex;
   align-items: center;
   min-height: 44px;

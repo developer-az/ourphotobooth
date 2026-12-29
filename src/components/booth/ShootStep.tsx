@@ -264,15 +264,15 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
         ) : (
           <div className={styles.row}>
             <button type="button" className={`ruled ${styles.onDark}`} onClick={onBack}>Back</button>
-            <fieldset className={styles.timer}>
-              <legend>Timer</legend>
+            <div className={styles.timer} role="radiogroup" aria-labelledby="timer">
+              <span id="timer" className={styles.timerName}>Timer</span>
               {TIMERS.map((value) => (
                 <label key={value}>
                   <input type="radio" name="timer" checked={seconds === value} onChange={() => setSeconds(value)} />
                   <span>{value} s</span>
                 </label>
               ))}
-            </fieldset>
+            </div>
             {devices.length > 1 && (
               <label className={styles.device}>
                 Camera

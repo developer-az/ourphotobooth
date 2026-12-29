@@ -1,7 +1,7 @@
 .page {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(320px, 5fr) 7fr;
+  grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr);
 }
 
 .frame {
@@ -45,7 +45,7 @@
   font-weight: 200;
   font-size: clamp(28px, 3vw, 42px);
   letter-spacing: -0.02em;
-  word-spacing: 0.12em;
+  word-spacing: 0.2em;
   text-transform: uppercase;
 }
 
@@ -56,11 +56,12 @@
 }
 
 .contact {
-  --wide: calc(clamp(110px, 25dvh, 230px) * var(--ratio));
+  /* Two rows, however many cuts there are. */
+  --wide: calc(clamp(110px, (100dvh - 380px) / 2, 260px) * var(--ratio));
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--wide), 30%), 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   gap: 12px;
-  max-width: calc((var(--wide) + 12px) * 4 + 8px);
+  max-width: calc((var(--wide) + 12px) * var(--columns));
   margin: 22px 0;
   list-style: none;
 }

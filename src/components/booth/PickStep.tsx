@@ -75,7 +75,7 @@ export default function PickStep({ layout, finish, shots, picks, onPicks, date, 
             : filled < total ? "Tap them in the order you want them printed."
             : "To change the order, tap two places on the print."}
         </p>
-        <ul className={styles.contact} style={{ "--ratio": layout.cells[0].w / layout.cells[0].h } as React.CSSProperties}>
+        <ul className={styles.contact} style={{ "--ratio": layout.cells[0].w / layout.cells[0].h, "--columns": Math.ceil(shots.length / 2) } as React.CSSProperties}>
           {shots.map((shot, i) => {
             const at = picks.indexOf(shot.id);
             return (

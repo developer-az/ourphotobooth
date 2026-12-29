@@ -31,7 +31,7 @@
 }
 
 .panelText {
-  word-spacing: 0.12em;
+  word-spacing: 0.2em;
   font-size: 15px;
   color: #20262d;
 }
@@ -100,7 +100,7 @@
   font-weight: 200;
   font-size: clamp(30px, 3.4vw, 48px);
   letter-spacing: -0.02em;
-  word-spacing: 0.12em;
+  word-spacing: 0.2em;
   text-transform: uppercase;
 }
 
@@ -203,7 +203,7 @@
   }
 
   .panelText {
-  word-spacing: 0.12em;
+  word-spacing: 0.2em;
     font-size: 13px;
   }
 

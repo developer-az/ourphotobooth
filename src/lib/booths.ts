@@ -23,7 +23,7 @@ export const BOOTHS: Booth[] = [
   },
   {
     id: "red", number: 3, name: "Red box", korean: "빨간 박스", finish: "black",
-    description: "A tiny red room with the camera up in the corner. Look up at it.",
+    description: "A tiny red corner. Set your camera up high and look up at it.",
   },
   {
     id: "elevator", number: 4, name: "Elevator", korean: "엘리베이터", finish: "steel",
