@@ -5,10 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { boothById, type BoothId } from "@/lib/booths";
 import { CAMERA_HELP, openCamera, problemFrom, stopCamera, type CameraProblem } from "@/lib/camera";
 import type { Layout } from "@/lib/layouts";
+import { Finisher } from "@/lib/matte";
 import { loadSegmenter } from "@/lib/segmenter";
 import type { Shot } from "@/lib/shots";
 import { shutter, tick, unlockSound } from "@/lib/sound";
-import { Studio } from "@/lib/studio";
+import { Studio, type Negative } from "@/lib/studio";
 import ShotThumb from "./ShotThumb";
 import styles from "./ShootStep.module.css";
 
@@ -17,6 +18,8 @@ type Cutout = "none" | "loading" | "on" | "failed" | "slow" | "skipped";
 const LOAD_LIMIT = 25_000;
 /** How long the fresh photo stays on the monitor. */
 const REVIEW = 900;
+/** How long the last cuts may take to develop before the visit goes on without them. */
+const DEVELOP_LIMIT = 8_000;
 const MOTION_EVERY = 110;
 const MOTION_KEEP = 10;
 const TIMERS = [3, 5, 8];
@@ -38,12 +41,14 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
   const [running, setRunning] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [flash, setFlash] = useState(0);
+  const [developing, setDeveloping] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [shots, setShots] = useState<Shot[]>(kept);
 
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const segmenter = useRef<ImageSegmenter | null>(null);
+  const finisher = useRef<Finisher | null>(null);
   const taken = useRef<Shot[]>(kept);
   const roll = useRef({ on: false, deadline: 0, holdUntil: 0, second: -1, nextMotion: 0, motion: [] as ImageData[], wait: 5000 });
   const remote = useRef<HTMLButtonElement>(null);
@@ -109,6 +114,17 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
     };
   }, [booth]);
 
+  // The finer cut-out for the photos. It loads after the live one, and nothing waits for it to start.
+  useEffect(() => {
+    if (cutout !== "on") return;
+    const loaded = new Finisher();
+    finisher.current = loaded;
+    return () => {
+      finisher.current = null;
+      loaded.close();
+    };
+  }, [cutout]);
+
   const needed = layout.shots;
   const { w: cellW, h: cellH } = layout.cells[0];
 
@@ -121,11 +137,24 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
     let frame = 0;
     let lastTime = -1;
     let done: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    const pending: Promise<void>[] = [];
+
+    /** Swaps a cut for the same frame with its finer edge, once that is ready. */
+    const develop = async (id: number, negative: Negative) => {
+      const lifted = await finisher.current?.finish(negative);
+      if (!lifted || closed) return;
+      const { still, motion } = studio.print(lifted.person, lifted.alpha);
+      taken.current = taken.current.map((shot) => (shot.id === id ? { id, still, motion: [...shot.motion.slice(0, -1), motion] } : shot));
+      setShots(taken.current);
+    };
 
     const snap = (now: number) => {
       const motion = [...run.motion, studio.motionFrame()].slice(-MOTION_KEEP);
       const id = taken.current.reduce((max, shot) => Math.max(max, shot.id), 0) + 1;
       taken.current = [...taken.current, { id, still: studio.still(), motion }];
+      const negative = studio.negative();
+      if (negative) pending.push(develop(id, negative).catch(() => {}));
       shutter();
       setShots(taken.current);
       setFlash((n) => n + 1);
@@ -136,7 +165,14 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
       run.deadline = now + REVIEW + run.wait;
       if (taken.current.length >= needed) {
         run.on = false;
-        done = setTimeout(() => onDone(taken.current), REVIEW + 300);
+        done = setTimeout(() => {
+          const leave = () => {
+            if (!closed) onDone(taken.current);
+          };
+          setDeveloping(true);
+          done = setTimeout(leave, DEVELOP_LIMIT);
+          void Promise.allSettled(pending).then(leave);
+        }, REVIEW + 300);
       }
     };
 
@@ -181,6 +217,7 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
     };
     document.addEventListener("visibilitychange", back);
     return () => {
+      closed = true;
       cancelAnimationFrame(frame);
       clearTimeout(done);
       document.removeEventListener("visibilitychange", back);
@@ -214,6 +251,7 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
   const info = boothById(booth);
   const current = Math.min(shots.length + 1, needed);
   const notice =
+    developing ? "Developing your cuts." :
     cutout === "loading" ? `Hanging the ${info.name.toLowerCase()} backdrop. This can take a few seconds the first time.`
     : cutout === "failed" ? "The backdrop could not load on this device, so your photos show your own room."
     : cutout === "slow" ? "The backdrop is too heavy for this device, so your photos show your own room."
@@ -256,7 +294,7 @@ export default function ShootStep({ booth, layout, kept, onDone, onBack }: {
         <p className="visuallyHidden" aria-live="polite">{shots.length ? `${shots.length} of ${needed} taken` : ""}</p>
         {running && camera === "live" ? (
           <div className={styles.row}>
-            <button type="button" ref={remote} className={styles.remote} onClick={takeNow}>
+            <button type="button" ref={remote} className={styles.remote} onClick={takeNow} disabled={developing}>
               <span className={styles.remoteDot} aria-hidden="true" />
               Take it now
             </button>

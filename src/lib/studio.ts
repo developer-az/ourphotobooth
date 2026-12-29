@@ -1,24 +1,39 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { paintBackdrop, type BoothId } from "./booths";
+import { followEdges, halve, liftOut } from "./cutout";
 import { boxMean } from "./filters";
 import { context, makeCanvas } from "./random";
+
+/** The person model looks at a square of this size and answers with one. */
+const LOOK = 256;
+
+/** What the finishing pass needs from the moment of the shot. */
+export interface Negative {
+  picture: ImageData;
+  rough: Float32Array;
+  roughSize: number;
+}
 
 /**
  * Turns camera frames into what the booth sees: mirrored, cropped to one print
  * cell, and with the visitor standing in front of the chosen backdrop. The
- * canvas on screen is the photo; a shot copies it as is.
+ * canvas on screen is the photo; a shot copies it as is, and the finishing pass
+ * later redraws the same frame with a finer edge.
  */
 export class Studio {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly w: number;
   private readonly h: number;
   private readonly backdrop: HTMLCanvasElement | null = null;
+  private readonly frame: HTMLCanvasElement;
+  /** The same frame at half size, where the live edge is worked out. */
+  private readonly edge: HTMLCanvasElement;
+  private readonly inside: HTMLCanvasElement;
+  private readonly sharp: HTMLCanvasElement;
   private readonly person: HTMLCanvasElement;
   private readonly small: HTMLCanvasElement;
-  private readonly mask: HTMLCanvasElement;
   private readonly shadow: HTMLCanvasElement;
   private readonly clip: HTMLCanvasElement;
-  private readonly maskPixels: ImageData;
   private previous: Float32Array | null = null;
   private timings: number[] = [];
   private stamp = 0;
@@ -29,13 +44,14 @@ export class Studio {
     this.w = canvas.width = Math.round(cell.w);
     this.h = canvas.height = Math.round(cell.h);
     this.ctx = context(canvas);
-    this.person = makeCanvas(this.w, this.h);
-    const k = 288 / Math.max(this.w, this.h);
-    this.small = makeCanvas(this.w * k, this.h * k);
-    this.mask = makeCanvas(this.small.width, this.small.height);
-    this.shadow = makeCanvas(this.small.width / 6, this.small.height / 6);
+    this.frame = makeCanvas(this.w, this.h);
+    this.edge = makeCanvas(this.w / 2, this.h / 2);
+    this.inside = makeCanvas(this.w / 2, this.h / 2);
+    this.sharp = makeCanvas(this.w, this.h);
+    this.person = makeCanvas(this.w / 2, this.h / 2);
+    this.small = makeCanvas(LOOK, LOOK);
+    this.shadow = makeCanvas(this.w / 15, this.h / 15);
     this.clip = makeCanvas(this.w / 2, this.h / 2);
-    this.maskPixels = new ImageData(this.small.width, this.small.height);
     if (booth !== "own") {
       this.backdrop = makeCanvas(this.w, this.h);
       paintBackdrop(context(this.backdrop), this.w, this.h, booth);
@@ -61,110 +77,113 @@ export class Studio {
       this.drawVideo(ctx, video, w, h);
       return;
     }
-    const pctx = context(this.person);
-    pctx.globalCompositeOperation = "copy";
-    this.drawVideo(pctx, video, w, h);
-    this.cutOut(segmenter);
+    this.drawVideo(context(this.frame), video, w, h);
+    const { width: ew, height: eh } = this.edge;
+    const ectx = context(this.edge, { willReadFrequently: true });
+    this.drawVideo(ectx, video, ew, eh);
+    const picture = ectx.getImageData(0, 0, ew, eh);
+    const alpha = this.cutOut(segmenter, picture);
+    liftOut(picture, alpha);
+    this.compose(ctx, picture, alpha, this.sharpInside(alpha));
+  }
 
-    // Studio light on the visitor: brighter, softer and a touch cooler.
-    pctx.globalCompositeOperation = "soft-light";
-    pctx.fillStyle = "rgba(248,251,255,.46)";
-    pctx.fillRect(0, 0, w, h);
-    pctx.globalCompositeOperation = "destination-in";
-    pctx.imageSmoothingQuality = "high";
-    pctx.drawImage(this.mask, 0, 0, w, h);
-    pctx.globalCompositeOperation = "source-over";
+  /**
+   * The live edge is worked out at half size, which a phone can keep up with.
+   * This is the picture at full size, lit like liftOut lights it, for everything
+   * inside that edge.
+   */
+  private sharpInside(alpha: Float32Array) {
+    const { w, h } = this;
+    const inside = new ImageData(this.inside.width, this.inside.height);
+    for (let i = 0; i < alpha.length; i++) inside.data[i * 4 + 3] = (alpha[i] - 0.8) * 1275;
+    context(this.inside).putImageData(inside, 0, 0);
+    const ctx = context(this.sharp);
+    ctx.globalCompositeOperation = "copy";
+    ctx.drawImage(this.frame, 0, 0);
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.fillStyle = "rgba(248,251,255,.46)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(this.inside, 0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+    return this.sharp;
+  }
 
-    ctx.drawImage(this.backdrop, 0, 0);
+  /** Backdrop, shadow, visitor. Live frames and finished photos both go through here. */
+  private compose(ctx: CanvasRenderingContext2D, lifted: ImageData, alpha: Float32Array, sharp?: HTMLCanvasElement) {
+    const { w, h, person } = this;
+    if (person.width !== lifted.width) {
+      person.width = lifted.width;
+      person.height = lifted.height;
+    }
+    context(person).putImageData(lifted, 0, 0);
+    this.castShadow(alpha, lifted.width, lifted.height);
+    ctx.drawImage(this.backdrop!, 0, 0);
     ctx.save();
     ctx.globalAlpha = 0.26;
     ctx.imageSmoothingQuality = "high";
     // Starts at the edge and drifts right, so no border of the shadow ever shows.
     ctx.drawImage(this.shadow, 0, 0, w * 1.09, h * 1.03);
     ctx.restore();
-    ctx.drawImage(this.person, 0, 0);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(person, 0, 0, w, h);
+    if (sharp) ctx.drawImage(sharp, 0, 0);
   }
 
-  private cutOut(segmenter: ImageSegmenter) {
-    const { width: sw, height: sh } = this.small;
+  private cutOut(segmenter: ImageSegmenter, picture: ImageData) {
     const sctx = context(this.small, { willReadFrequently: true });
-    sctx.imageSmoothingQuality = "high";
-    sctx.drawImage(this.person, 0, 0, sw, sh);
-    const frame = sctx.getImageData(0, 0, sw, sh);
+    sctx.imageSmoothingQuality = "medium";
+    sctx.drawImage(this.edge, 0, 0, LOOK, LOOK);
+    const look = sctx.getImageData(0, 0, LOOK, LOOK);
     const started = performance.now();
     // Timestamps must always increase, even across booths.
     this.stamp = Math.max(this.stamp + 1, Math.round(started));
     let found: Float32Array | null = null;
-    segmenter.segmentForVideo(frame, this.stamp, (result) => {
+    segmenter.segmentForVideo(look, this.stamp, (result) => {
       const masks = result.confidenceMasks;
       const person = masks?.[masks.length - 1];
       if (person) found = new Float32Array(person.getAsFloat32Array());
     });
-    this.timings.push(performance.now() - started);
-    if (this.timings.length > 16) this.timings.shift();
     if (!found) throw new Error("No mask was returned");
-    const raw = this.refine(found, frame.data, sw, sh);
+    const mask: Float32Array = found;
 
     // Steady the edge between frames, but follow real movement at once.
     const prev = this.previous;
-    let sum = 0;
-    const out = this.maskPixels.data;
-    for (let i = 0; i < raw.length; i++) {
-      let v = raw[i];
-      if (prev) v = Math.abs(v - prev[i]) > 0.35 ? v : prev[i] * 0.45 + v * 0.55;
-      raw[i] = v;
-      let a = (v - 0.48) / 0.42;
-      a = a < 0 ? 0 : a > 1 ? 1 : a * a * (3 - 2 * a);
-      sum += a;
-      out[i * 4 + 3] = a * 255;
-    }
-    this.previous = raw;
-    this.coverage = sum / raw.length;
-    context(this.mask).putImageData(this.maskPixels, 0, 0);
-    this.castShadow();
+    if (prev) for (let i = 0; i < mask.length; i++) if (Math.abs(mask[i] - prev[i]) <= 0.35) mask[i] = prev[i] * 0.45 + mask[i] * 0.55;
+    this.previous = mask;
+
+    const half = halve(mask, look);
+    const alpha = followEdges(half.mask, half.picture, picture, { radius: 2, epsilon: 0.001, low: 0.35, high: 0.9 });
+    this.timings.push(performance.now() - started);
+    if (this.timings.length > 16) this.timings.shift();
+    return alpha;
   }
 
-  /** A wide, soft shadow for the paper behind the visitor. */
-  private castShadow() {
+  /** A wide, soft shadow for the paper behind the visitor. Also measures how much of the picture they fill. */
+  private castShadow(alpha: Float32Array, aw: number, ah: number) {
     const { width: w, height: h } = this.shadow;
-    const ctx = context(this.shadow, { willReadFrequently: true });
-    ctx.globalCompositeOperation = "copy";
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(this.mask, 0, 0, w, h);
-    const image = ctx.getImageData(0, 0, w, h);
-    let alpha: Float32Array = new Float32Array(w * h);
-    for (let i = 0; i < alpha.length; i++) alpha[i] = image.data[i * 4 + 3];
-    for (let pass = 0; pass < 2; pass++) alpha = boxMean(alpha, w, h, 1);
-    for (let i = 0; i < alpha.length; i++) image.data[i * 4 + 3] = alpha[i];
-    ctx.putImageData(image, 0, 0);
-  }
-
-  /** Guided filter: snaps the coarse mask to the edges in the actual picture, mostly hair. */
-  private refine(mask: Float32Array, rgba: Uint8ClampedArray, w: number, h: number) {
-    const n = w * h;
-    const guide = new Float32Array(n);
-    const product = new Float32Array(n);
-    const square = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const g = (rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114) / 255;
-      guide[i] = g;
-      product[i] = g * mask[i];
-      square[i] = g * g;
+    let soft: Float32Array = new Float32Array(w * h);
+    const count = new Float32Array(w * h);
+    let sum = 0;
+    let seen = 0;
+    for (let y = 1; y < ah; y += 3) {
+      const row = Math.floor((y * h) / ah) * w;
+      for (let x = 1; x < aw; x += 3) {
+        const at = row + Math.floor((x * w) / aw);
+        const a = alpha[y * aw + x];
+        soft[at] += a;
+        count[at]++;
+        sum += a;
+        seen++;
+      }
     }
-    const r = 4;
-    const mg = boxMean(guide, w, h, r);
-    const mm = boxMean(mask, w, h, r);
-    const mp = boxMean(product, w, h, r);
-    const ms = boxMean(square, w, h, r);
-    for (let i = 0; i < n; i++) {
-      const a = (mp[i] - mg[i] * mm[i]) / (ms[i] - mg[i] * mg[i] + 0.0012);
-      product[i] = a;
-      square[i] = mm[i] - a * mg[i];
-    }
-    const ma = boxMean(product, w, h, r);
-    const mb = boxMean(square, w, h, r);
-    for (let i = 0; i < n; i++) guide[i] = ma[i] * guide[i] + mb[i];
-    return guide;
+    for (let i = 0; i < soft.length; i++) soft[i] /= count[i];
+    for (let pass = 0; pass < 2; pass++) soft = boxMean(soft, w, h, 1);
+    this.coverage = sum / seen;
+    const image = new ImageData(w, h);
+    for (let i = 0; i < soft.length; i++) image.data[i * 4 + 3] = soft[i] * 255;
+    context(this.shadow).putImageData(image, 0, 0);
   }
 
   /** True once the cut-out has proved too slow for a live view on this device. */
@@ -179,16 +198,33 @@ export class Studio {
     return this.ctx.getImageData(0, 0, this.w, this.h);
   }
 
+  /** The camera frame behind the picture on screen, for the finishing pass. Null without a cut-out. */
+  negative(): Negative | null {
+    if (!this.previous) return null;
+    const picture = context(this.frame).getImageData(0, 0, this.w, this.h);
+    return { picture, rough: this.previous.slice(), roughSize: LOOK };
+  }
+
+  /** Puts a finely cut-out visitor in front of this booth's backdrop. */
+  print(person: ImageData, alpha: Float32Array) {
+    const sheet = makeCanvas(this.w, this.h);
+    const ctx = context(sheet, { willReadFrequently: true });
+    this.compose(ctx, person, alpha);
+    const finished = { still: ctx.getImageData(0, 0, this.w, this.h), motion: this.motionFrame(sheet) };
+    sheet.width = sheet.height = 0;
+    return finished;
+  }
+
   /** A half-size frame for the moving print. */
-  motionFrame() {
+  motionFrame(from = this.ctx.canvas) {
     const ctx = context(this.clip, { willReadFrequently: true });
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(this.ctx.canvas, 0, 0, this.clip.width, this.clip.height);
+    ctx.drawImage(from, 0, 0, this.clip.width, this.clip.height);
     return ctx.getImageData(0, 0, this.clip.width, this.clip.height);
   }
 
   dispose() {
-    for (const canvas of [this.backdrop, this.person, this.small, this.mask, this.shadow, this.clip]) {
+    for (const canvas of [this.backdrop, this.frame, this.edge, this.inside, this.sharp, this.person, this.small, this.shadow, this.clip]) {
       if (canvas) canvas.width = canvas.height = 0;
     }
     this.previous = null;

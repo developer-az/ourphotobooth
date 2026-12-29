@@ -37,6 +37,8 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 ## How it works
 
 - **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match.
+- **Two cut-outs.** The live view uses a small, fast person model whose mask is only 256 pixels wide, so `cutout.ts` redraws its edge from the colours of the camera frame. Each photo is then finished in a worker by MODNet, a portrait matting model that sees hair and the gaps between fingers. It redraws the very same frame, so nothing moves. Both remove the room's colour from the edge.
+- **Finishing is optional too.** MODNet and its runtime are about 28 MB before compression and load after the live view starts. If they fail, or the last cuts take more than 8 seconds, those photos keep the live edge.
 - **One print renderer.** `renderPrint` draws the editor preview, the PNG, the JPG and every GIF frame.
 - **Filters are pixel maths.** Safari does not reliably support `ctx.filter`, so nothing uses it.
 - **Backdrops are optional.** If the person model fails to load or runs too slowly, the booth says so and keeps shooting with the real room behind the visitor.
@@ -46,7 +48,8 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 
 ```text
 scripts/copy-mediapipe.mjs   Copies the MediaPipe runtime into public/
-public/mediapipe/            Person model and its licence
+public/mediapipe/            Live person model and its licence
+public/matte/                Model that finishes the photos, and its licence
 public/stickers/             The shop cat
 src/app/                     Entrance page, booth page, global styles
 src/components/ShopWall.tsx  The wall of prints on the entrance
@@ -55,7 +58,9 @@ src/lib/
   booths.ts                  Booth list, backdrops and booth interiors
   characters.ts, samples.ts  Drawn visitors for the sample prints
   camera.ts                  Opening the camera, and its error messages
-  segmenter.ts, studio.ts    Person cut-out and live picture
+  segmenter.ts, studio.ts    Live person model and live picture
+  cutout.ts                  Edge and colour work for the cut-out
+  matte.ts, matte.worker.ts  Finishing each photo in the background
   layouts.ts, finishes.ts    Print geometry and frame finishes
   filters.ts, stickers.ts    Tones and sticker art
   print.ts                   The print renderer
@@ -68,7 +73,9 @@ src/lib/
 | Part | Used for | Licence |
 |---|---|---|
 | [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 0.10.35 | Running the person model in the browser | Apache-2.0 |
-| [MediaPipe Selfie Segmenter (square)](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square), `public/mediapipe/selfie_segmenter.tflite` | Finding the person | Apache-2.0 |
+| [MediaPipe Selfie Segmenter (square)](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square), `public/mediapipe/selfie_segmenter.tflite` | Finding the person in the live view | Apache-2.0 |
+| [MODNet](https://github.com/ZHKKKe/MODNet), 16-bit ONNX export from [Xenova/modnet](https://huggingface.co/Xenova/modnet), `public/matte/modnet.onnx` | Cutting the person out of each photo | Apache-2.0, code and models |
+| [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web) 1.31.1 | Running MODNet in the browser | MIT |
 | [gifenc](https://github.com/mattdesl/gifenc) | GIF encoding | MIT |
 | Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site | SIL OFL 1.1 |
 
