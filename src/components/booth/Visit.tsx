@@ -11,6 +11,7 @@ import type { Design } from "@/lib/print";
 import { releaseSegmenter } from "@/lib/segmenter";
 import type { Shot } from "@/lib/shots";
 import { closeSound, isMuted, setMuted, unlockSound } from "@/lib/sound";
+import { stationOf } from "@/lib/station";
 import { refit } from "@/lib/stickers";
 import Ask, { type Question } from "./Ask";
 import BoothStep from "./BoothStep";
@@ -138,9 +139,11 @@ export default function Visit() {
   };
 
   const at = indexOf(step);
+  /** Standing at a rendered station, where everything belongs to the machine. */
+  const inside = step === "shoot" && !!stationOf(boothId);
 
   return (
-    <div className={styles.visit} data-step={step} data-booth={boothId}>
+    <div className={styles.visit} data-step={step} data-booth={boothId} data-inside={inside || undefined}>
       <header className={styles.bar}>
         <Link href="/" className={styles.name} onClick={(event) => {
           if (!atRisk || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -176,7 +179,7 @@ export default function Visit() {
           }} onNext={enterBooth} />
         )}
         {step === "shoot" && (
-          <ShootStep key={boothId} darkroom={darkroom} booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")}
+          <ShootStep key={boothId} darkroom={darkroom} booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")} quiet={quiet} onSound={toggleSound}
             onOwn={() => setQuestion({
               title: "Show your own room?",
               body: `Your photos and GIF will show the room behind you.${atRisk ? ` Switching deletes your ${cuts} from this booth.` : ""}`,
@@ -221,7 +224,7 @@ export default function Visit() {
             })} />
         )}
       </main>
-      {question && <Ask question={question} onClose={() => setQuestion(null)} />}
+      {question && <Ask question={question} inside={inside} onClose={() => setQuestion(null)} />}
     </div>
   );
 }

@@ -1,0 +1,863 @@
+/* The camera station. The machine itself is a rendered picture; this lays its screen, buttons and remote over it. */
+.stage {
+  --lit: #ff9a4d;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* Not `hidden`: focus would scroll a hidden box towards the remote. */
+  overflow: clip;
+  background: #0b0c0e;
+  color: #f3f5f7;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.stage :focus-visible {
+  outline: 3px solid #7fb0ff;
+  outline-offset: 2px;
+}
+
+.back,
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.back img {
+  width: 100%;
+  height: 100%;
+}
+
+.gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage[data-plain] .gl {
+  display: none;
+}
+
+/* Without WebGL the lamps still go down and come up, only more simply. */
+.stage[data-plain] .back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: calc(var(--dark, 0) * 0.8);
+}
+
+/* ---- the monitor */
+.screen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  background: #08090b;
+}
+
+.picture {
+  position: absolute;
+  left: var(--beside);
+  top: 0;
+  width: var(--pw);
+  height: var(--ph);
+  overflow: hidden;
+}
+
+.screen[data-column] .picture {
+  left: 0;
+  top: calc((100% - var(--ph)) / 2);
+}
+
+.view {
+  width: 100%;
+  height: 100%;
+}
+
+/* Must stay rendered: Safari pauses videos that are display:none. */
+.source {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+.over {
+  position: absolute;
+  inset: 0;
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: flash 0.75s linear;
+}
+
+@keyframes flash {
+  0% { opacity: 0.5; }
+  5% { opacity: 0.94; }
+  22% { opacity: 0.62; }
+  45% { opacity: 0.24; }
+  70% { opacity: 0.07; }
+  100% { opacity: 0; }
+}
+
+/* The countdown, in the thin figures of the lift's own floor display. */
+.number {
+  display: block;
+  font-weight: 200;
+  font-size: var(--figure);
+  line-height: 0.95;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  animation: number 1s linear both;
+}
+
+.number[data-look] {
+  color: #ffd9b8;
+}
+
+@keyframes number {
+  from { opacity: 0; transform: scale(1.16); }
+  14% { opacity: 1; transform: none; }
+  82% { opacity: 1; }
+  to { opacity: 0.3; }
+}
+
+/* The chosen timer, until the count begins. */
+.waiting {
+  font-size: calc(var(--figure) * 0.15);
+  color: #98a2ae;
+}
+
+.waiting b {
+  font-weight: 200;
+  font-size: 3.4em;
+  line-height: 1;
+}
+
+.corner {
+  --figure: calc(var(--ph) * 0.24);
+  position: absolute;
+  right: 4%;
+  top: 2%;
+  min-width: 1ch;
+  text-shadow: 0 0 18px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.aside {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+
+.screen[data-spot="beside"] .aside {
+  --figure: calc(var(--beside) * 0.86);
+  right: 0;
+  top: 0;
+  width: var(--beside);
+  height: var(--ph);
+}
+
+.screen[data-spot="below"] .aside {
+  --figure: min(150px, calc((100cqh - var(--bar) - var(--ph)) * 0.8));
+  left: 0;
+  right: 0;
+  top: var(--ph);
+  bottom: var(--bar);
+}
+
+.screen[data-spot="below"] {
+  container-type: size;
+}
+
+.screen[data-spot="column"] .aside {
+  --figure: 104px;
+  left: var(--pw);
+  right: 0;
+  top: 40px;
+  height: 116px;
+}
+
+/* Which cut it is, the way a lift shows its floor. */
+.floor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--beside);
+  height: var(--ph);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #dfe8ff;
+}
+
+.floor b {
+  font-weight: 200;
+  font-size: calc(var(--beside) * 0.5);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.floor span {
+  font-size: calc(var(--beside) * 0.11);
+  opacity: 0.65;
+}
+
+.floor i,
+.pose i {
+  width: 0.9em;
+  height: 0.62em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.floor i {
+  font-size: calc(var(--beside) * 0.16);
+  margin-bottom: 0.5em;
+  opacity: 0.28;
+}
+
+.floor i[data-on] {
+  opacity: 1;
+}
+
+.screen[data-spot="beside"] .counter {
+  display: none;
+}
+
+/* The next pose arrives like the next floor. */
+.pose {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  display: flex;
+  align-items: center;
+  gap: 0.18em;
+  font-weight: 200;
+  font-size: min(calc(var(--ph) * 0.3), 170px);
+  line-height: 1;
+  opacity: 0;
+  text-shadow: 0 0 26px rgba(0, 0, 0, 0.6);
+  animation: pose 0.5s 0.46s ease-out both;
+}
+
+.pose i {
+  font-size: 0.42em;
+}
+
+@keyframes pose {
+  0% { opacity: 0; transform: translate(-50%, 46%); }
+  26% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Up to the lens, where the eyes belong. */
+.look {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  display: grid;
+  gap: 3px;
+  transform: translateX(-50%);
+}
+
+.screen[data-column] .look {
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-90deg);
+}
+
+/* Beside a tall picture they point at the lens from both sides, never across a face. */
+.look[data-side="left"],
+.look[data-side="right"] {
+  left: calc(var(--beside) / 2);
+  top: 34px;
+  transform: translateX(-50%) rotate(58deg);
+}
+
+.screen[data-spot="below"] .look {
+  left: 40px;
+  top: 18px;
+  transform: translateX(-50%) rotate(58deg);
+}
+
+.look[data-side="right"] {
+  left: calc(100% - var(--beside) / 2);
+  transform: translateX(-50%) rotate(-58deg);
+}
+
+.look i {
+  width: 34px;
+  height: 13px;
+  background: #fff;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+  clip-path: polygon(50% 0, 100% 78%, 100% 100%, 50% 24%, 0 100%, 0 78%);
+  animation: up 0.8s infinite;
+}
+
+.look i:nth-child(1) { animation-delay: 0.24s; }
+.look i:nth-child(2) { animation-delay: 0.12s; }
+
+@keyframes up {
+  0%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+}
+
+.counter {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  font-size: 15px;
+  color: #aeb7c2;
+  font-variant-numeric: tabular-nums;
+}
+
+.counter b {
+  font-weight: 400;
+  font-size: 24px;
+  color: #fff;
+}
+
+.counter i {
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #4b2024;
+}
+
+.counter i[data-on] {
+  background: #ff4040;
+  box-shadow: 0 0 8px #ff4040;
+}
+
+.message {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.message [lang="ko"] {
+  font-size: 13px;
+  color: #98a2ae;
+}
+
+.message[data-look] {
+  color: #ffd9b8;
+}
+
+.tray {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  list-style: none;
+}
+
+.tray li {
+  height: calc(var(--bar) - 16px);
+  width: min(calc((var(--bar) - 16px) * var(--ratio)), 38px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #1a1d22;
+  color: #7f8995;
+  font-size: 12px;
+}
+
+.tray li > canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tray li[data-next] {
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--lit);
+}
+
+/* Keys on the touch screen are rings with a sign, never boxes. */
+.keys {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 26px;
+}
+
+.key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 104px;
+  font-size: 14px;
+  line-height: 1.25;
+  color: #e9edf1;
+}
+
+.key svg {
+  width: 58px;
+  height: 58px;
+  padding: 15px;
+  border-radius: 50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  background: #1c2026;
+  box-shadow: inset 0 0 0 1.5px #59636f;
+}
+
+.key[data-primary] svg {
+  box-shadow: inset 0 0 0 2px var(--lit), 0 0 16px rgba(255, 140, 60, 0.35);
+}
+
+.key:active svg {
+  background: #f3f5f7;
+  color: #14171b;
+  transform: scale(0.95);
+}
+
+.bar .key {
+  flex-direction: row;
+  width: auto;
+  min-height: 44px;
+  text-align: left;
+}
+
+.bar .key svg {
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+}
+
+.panel,
+.sheet {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 22px;
+  text-align: center;
+  background: #0a0b0e;
+  overflow-y: auto;
+}
+
+.panel > * {
+  flex: none;
+}
+
+.panel h2 {
+  font-weight: 400;
+  font-size: 25px;
+  line-height: 1.2;
+}
+
+.panel p {
+  max-width: 27em;
+  font-size: 16px;
+  color: #c3cad2;
+}
+
+.panel .keys {
+  margin-top: 14px;
+}
+
+.sign {
+  width: 58px;
+  height: 58px;
+  fill: none;
+  stroke: #dbe2ea;
+  stroke-width: 1.6;
+}
+
+.sign[data-wait] {
+  animation: wait 1.7s ease-in-out infinite;
+}
+
+@keyframes wait {
+  50% { opacity: 0.35; }
+}
+
+.sheet {
+  gap: 12px;
+  animation: rise 0.35s ease-out;
+}
+
+/* The last photo gets its moment first. */
+.sheet[data-late] {
+  animation: rise 0.35s 0.95s ease-out both;
+}
+
+.sheet p {
+  display: grid;
+  gap: 2px;
+  font-size: 21px;
+}
+
+.sheet [lang="ko"] {
+  font-size: 15px;
+  color: #a4aeb9;
+}
+
+.sheet div {
+  display: grid;
+  grid-template-columns: repeat(var(--across), var(--cut));
+  gap: 6px;
+}
+
+@keyframes rise {
+  from { opacity: 0; }
+}
+
+/* The panel is dark until the monitor wakes. */
+.sleep {
+  position: absolute;
+  inset: 0;
+  background: #020203;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage[data-arrival="wait"] .sleep {
+  opacity: 1;
+}
+
+.stage[data-arrival="in"] .sleep {
+  animation: wake 0.3s 0.86s ease-out both;
+}
+
+@keyframes wake {
+  from { opacity: 1; }
+  30% { opacity: 0.55; }
+  45% { opacity: 0.8; }
+  to { opacity: 0; }
+}
+
+/* What the glass really mirrors, laid over what it shows. */
+.reflection {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  mix-blend-mode: screen;
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+/* The lift's display would shine through the countdown here. */
+.reflection[data-column] {
+  opacity: 0.05;
+}
+
+/* ---- buttons: the picture shows them, these make them work */
+.button {
+  position: absolute;
+  width: max(var(--w), 44px);
+  height: max(var(--h), 44px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.button[aria-disabled] {
+  cursor: default;
+}
+
+.timer {
+  display: contents;
+}
+
+.button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.button:has(input:focus-visible) {
+  outline: 3px solid #7fb0ff;
+  outline-offset: 2px;
+}
+
+.stage[data-plain] .button:active,
+.stage[data-plain] .button[data-lit],
+.stage[data-plain] .button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3px var(--lit), 0 0 10px var(--lit);
+}
+
+/* ---- the remote in the visitor's hand */
+.remote {
+  position: absolute;
+  aspect-ratio: 1 / 1.3;
+  transform: translateX(-50%);
+  border-radius: 40% 40% 0 0;
+}
+
+/* The focus goes around the red button, not around the picture of the remote. */
+.remote:focus-visible {
+  outline: none;
+}
+
+.remote:focus-visible::after {
+  content: "";
+  position: absolute;
+  left: 44%;
+  top: 30.5%;
+  width: 40%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  outline: 3px solid #7fb0ff;
+}
+
+.remote span {
+  position: absolute;
+  inset: 0;
+  background-size: 300% 100%;
+  background-position: 0 0;
+  filter: brightness(var(--glow, 1)) drop-shadow(-5px 8px 9px rgba(0, 0, 0, 0.45));
+  transform: translate(calc(var(--hx, 0) * -7px), calc(var(--hy, 0) * -4px));
+}
+
+.remote[data-state="on"] span {
+  background-position: 50% 0;
+}
+
+.remote[data-state="down"] span {
+  background-position: 100% 0;
+  transform: translate(calc(var(--hx, 0) * -7px), calc(var(--hy, 0) * -4px + 2px));
+}
+
+.remote[aria-disabled] {
+  cursor: default;
+}
+
+/* ---- the way in */
+.cloth {
+  position: absolute;
+  top: -2%;
+  height: 104%;
+  width: 56%;
+  background-size: 100% 100%;
+}
+
+.cloth[data-side="left"] {
+  left: -4%;
+}
+
+.cloth[data-side="right"] {
+  right: -4%;
+  transform: scaleX(-1);
+}
+
+.stage[data-arrival="in"] .cloth[data-side="left"] {
+  animation: left 0.62s cubic-bezier(0.45, 0, 0.75, 0.6) both;
+}
+
+.stage[data-arrival="in"] .cloth[data-side="right"] {
+  animation: right 0.62s cubic-bezier(0.45, 0, 0.75, 0.6) both;
+}
+
+@keyframes left {
+  to { transform: translateX(-112%) scaleX(0.7); }
+}
+
+@keyframes right {
+  from { transform: scaleX(-1); }
+  to { transform: translateX(112%) scaleX(-0.7); }
+}
+
+/* ---- phones */
+.stage[data-shape="portrait"] .bar {
+  gap: 10px;
+  padding: 0 9px;
+}
+
+.stage[data-shape="portrait"] .message {
+  font-size: 14.5px;
+  gap: 0 8px;
+}
+
+.stage[data-shape="portrait"] .message [lang="ko"] {
+  font-size: 11.5px;
+}
+
+.stage[data-shape="portrait"] .bar:has(.keys) [lang="ko"] {
+  display: none;
+}
+
+/* A narrow strip has room for words or for the cuts. */
+.stage[data-shape="portrait"] .message ~ .tray {
+  display: none;
+}
+
+.stage[data-shape="portrait"] .tray li {
+  width: min(calc((var(--bar) - 14px) * var(--ratio)), calc((100cqw - 90px) / var(--count) - 4px));
+  height: calc(var(--bar) - 14px);
+}
+
+.stage[data-shape="portrait"] .screen {
+  container-type: size;
+}
+
+.stage[data-shape="portrait"] .bar .key {
+  font-size: 13px;
+}
+
+.stage[data-shape="portrait"] .bar .key svg {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+}
+
+.stage[data-shape="portrait"] .keys {
+  gap: 14px;
+}
+
+.stage[data-shape="portrait"] .panel h2 {
+  font-size: 21px;
+}
+
+.stage[data-shape="portrait"] .panel p {
+  font-size: 15px;
+}
+
+.screen[data-column] .bar {
+  left: var(--pw);
+  top: 0;
+  height: auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 10px;
+}
+
+.screen[data-column] .message {
+  flex: 1;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 3px;
+  font-size: 14px;
+}
+
+.screen[data-column] .message [lang="ko"] {
+  font-size: 11.5px;
+}
+
+.screen[data-column] .tray {
+  flex-wrap: wrap;
+  margin: auto 0 0;
+}
+
+.screen[data-column] .tray li {
+  --side: 30px;
+  height: var(--side);
+  width: min(calc(var(--side) * var(--ratio)), 32px);
+  font-size: 11px;
+}
+
+.screen[data-column][data-spot="corner"] .message ~ .tray {
+  display: none;
+}
+
+.screen[data-column] .panel {
+  gap: 5px;
+  padding: 8px 18px;
+}
+
+.screen[data-column] .panel h2 {
+  font-size: 19px;
+}
+
+.screen[data-column] .panel p {
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.screen[data-column] .sign {
+  width: 38px;
+  height: 38px;
+}
+
+.screen[data-column] .panel .keys {
+  margin-top: 5px;
+}
+
+.screen[data-column] .key {
+  font-size: 13px;
+  gap: 4px;
+}
+
+.screen[data-column] .panel .key svg {
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+}
+
+.screen[data-column] .bar .key {
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The one flash of a cut stays, dimmer and slower. */
+  .flash {
+    animation: soft 0.9s linear !important;
+  }
+
+  .look i {
+    opacity: 1;
+  }
+
+  .number,
+  .pose {
+    animation: none;
+  }
+
+  .pose {
+    display: none;
+  }
+}
+
+@keyframes soft {
+  0% { opacity: 0.3; }
+  100% { opacity: 0; }
+}

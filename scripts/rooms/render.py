@@ -2,6 +2,8 @@
 
 VIEW is `sphere` (360 degrees from the visitor's eyes), `booth` (the booth
 camera's own picture without the visitor), `person` (a made-up visitor alone), or `look:YAW:PITCH:FOV:X:Y:Z` to inspect.
+`station:SHAPE PASS` is the shooting view, see station.py; `remote PASS` is what the
+visitor holds, and `cloth` the entrance curtain, both with a see-through surround.
 `meter` shows lamps at full strength, for light.py. `depth` writes distance instead of light. Writes OUT.exr in linear light; develop.py turns that into a picture.
 """
 import importlib
@@ -24,17 +26,45 @@ if view == "person":
     import guest
     guest.alone(room, float(rest[0]) if rest else 0.0)
     info = {"camera": {}}
+elif view.startswith("station:") or view in ("remote", "cloth"):
+    import station
+    kit.LEVEL = station.PASSES[rest[0]]
+    shape = view.split(":")[-1] if ":" in view else "desktop"
+    made = {}
+    def fit(skin):
+        made.update(station.fit(shape, skin, rest[0] == "press"), skin=skin)
+    info = importlib.import_module(room).build(fit)
+    if view != "station:" + shape:
+        room_parts = list(bpy.data.objects)
+        for o in room_parts:
+            o.visible_camera = False
+        scene.render.film_transparent = True
+        if view == "remote":
+            station.remote(made["skin"], rest[0] == "press")
+        else:
+            station.cloth()
+    elif rest[0] == "dim":
+        station.doorway()
 else:
     info = importlib.import_module(room).build()
 if "guest" in rest:
-    importlib.import_module("guest").stand_in()
+    guest = importlib.import_module("guest")
+    guest.stand_in(guest.at_ease if view.startswith("station:") else None)
 
 who = next((x[4:] for x in rest if x.startswith("with")), None)
 if who:
     # The true answer to compare a mock-up with: the visitor rendered inside the room.
     importlib.import_module("guest").dressed(who, 0.25 if who == "01" else 0.0)
 
-if view == "sphere":
+if view.startswith("station:"):
+    cam, height = station.eye(made, width)
+    if rest[0] == "room":
+        station.measure(cam, made, width, height, out + ".json")
+elif view == "remote":
+    cam, height = station.remote_camera(), round(width * 1.3)
+elif view == "cloth":
+    cam, height = station.cloth_camera(), width * 2
+elif view == "sphere":
     cam, height = kit.sphere_camera(), width // 2
 elif view in ("booth", "person"):
     cam, height = kit.booth_camera(**info["camera"]), round(width / 1.6)

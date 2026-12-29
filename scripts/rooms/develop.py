@@ -1,6 +1,7 @@
-"""blender -b --factory-startup -P develop.py -- IN.exr OUT.png [exposure=0] [balance=1,1,1] [bloom=0.03] [colour=1] [look=...] [size=W] [wrap]
+"""blender -b --factory-startup -P develop.py -- IN.exr OUT.png [exposure=0] [balance=1,1,1] [bloom=0.03] [colour=1] [look=...] [size=W] [wrap] [cut]
 
 Turns linear light into a picture: lens glare around lamps, white balance, exposure, film curve.
+`cut` keeps a see-through surround.
 """
 import sys
 
@@ -9,14 +10,14 @@ import numpy as np
 import OpenImageIO as oiio
 
 
-def read(path):
+def read(path, channels="RGB"):
     """Linear colour from a render."""
     i = oiio.ImageInput.open(path)
     spec = i.spec()
     px = i.read_image(oiio.FLOAT)
     names = list(spec.channelnames)
     pick = lambda end: px[:, :, next(k for k, n in enumerate(names) if n.endswith(end))]
-    rgb = np.stack([pick("Combined." + c) for c in "RGB"], -1)
+    rgb = np.stack([pick("Combined." + c) for c in channels], -1)
     return np.nan_to_num(rgb, posinf=1000)
 
 
@@ -65,6 +66,16 @@ def develop(rgb, out, exposure=0.0, look="AgX - Medium High Contrast", depth="16
 if __name__ == "__main__":
     src, out, *opts = sys.argv[sys.argv.index("--") + 1:]
     o = dict(x.split("=", 1) if "=" in x else (x, "1") for x in opts)
+    if "cut" in o:
+        px = read(src, "RGBA")
+        alpha = np.clip(px[:, :, 3:], 0, 1)
+        develop(np.maximum(px[:, :, :3], 0) / np.maximum(alpha, 0.02), out, float(o.get("exposure", 0)), depth="8")
+        flat = oiio.ImageBuf(out).get_pixels(oiio.FLOAT)[:, :, :3]
+        b = oiio.ImageBuf(np.ascontiguousarray(np.concatenate([flat, alpha], -1).astype(np.float32)))
+        b.set_write_format(oiio.UINT8)
+        b.specmod().attribute("oiio:UnassociatedAlpha", 1)
+        b.write(out)
+        sys.exit()
     rgb = read(src)
     if "size" in o:
         w = int(o["size"])

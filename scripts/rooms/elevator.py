@@ -9,7 +9,8 @@ BACK, FRONT = 1.12, -1.0
 TOP = 2.36
 
 
-def build():
+def build(station=None):
+    """`station(skin)` builds another camera station in place of the plain one."""
     wall_b = steel("steel back", "y", 0.25, 0.60, wave=0.0005, seed=1.3)
     door_m = steel("steel door", "y", 0.23, 0.56, wave=0.0007, brush="v", seed=4.1, smudge=0.9)
     wall_s = steel("steel side", "x", 0.24, 0.58, wave=0.0006, seed=7.7)
@@ -156,37 +157,19 @@ def build():
     words("검사필", 0.017, (R - 0.0068, yy - 0.07, zz - 0.108), red, "-x", weight=0.0003)
 
     # ---- camera wall
+    if station:
+        # Seen from the front it only mirrors the dark side of the visitor, so it is a paler, duller sheet.
+        wall_b = steel("steel front", "y", 0.42, 0.80, wave=0.0005, seed=1.3, aniso=0.5)
     box("front lower", (L, FRONT - 0.03, 0.10), (R, FRONT, 0.60), wall_b)
     for a, b in ((L, -0.60), (0.60, R)):
         box("front cheek", (a, FRONT - 0.03, 0.603), (b, FRONT, 2.12), wall_b)
     box("front top", (L, FRONT - 0.03, 2.123), (R, FRONT, TOP), band_y)
     box("front kick", (L, FRONT - 0.03, 0), (R, FRONT - 0.012, 0.10), dark, 0)
-    # Two tall soft lights set into the wall, one each side of the camera tower.
-    for s in (-1, 1):
-        cxl = s * 0.405
-        w = 0.165
-        box("light frame", (cxl - w - 0.018, FRONT - 0.03, 0.62), (cxl + w + 0.018, FRONT + 0.010, 2.10), black, 0.003)
-        box("light", (cxl - w, FRONT + 0.004, 0.638), (cxl + w, FRONT + 0.013, 2.082), glow("soft light %d" % s, (1.0, 0.955, 0.90), 5.2 if s < 0 else 4.0, (cxl, FRONT, 1.36), (w, 0, 0.74), 0.6, 0.03, 0.28), 0.002)
-    # The camera tower: black, with a lens behind glass, a live screen and a shelf.
-    box("tower", (-0.205, FRONT - 0.03, 0.62), (0.205, -0.86, 2.10), black, 0.006)
-    f = -0.86
-    box("tower glass", (-0.195, f - 0.002, 0.95), (0.195, f + 0.004, 2.085), glass, 0.002)
-    turned("lens barrel", [(0.030, 0), (0.044, 0), (0.044, 0.050), (0.041, 0.056), (0.036, 0.056), (0.033, 0.044), (0.027, 0.040), (0.027, 0.02)], (0, f + 0.002, EYE), black, "y")
-    coat = plain("lens", (0.01, 0.006, 0.03), 0.02, coat=1, mottled=0, spec=1.0)
-    turned("lens", [(0.00001, 0.036), (0.012, 0.0345), (0.021, 0.030), (0.028, 0.024)], (0, f + 0.002, EYE), coat, "y")
-    turned("lens ring", [(0.0405, 0.0561), (0.0412, 0.0566), (0.0419, 0.0561)], (0, f + 0.002, EYE), white, "y")
-    disc("tally", 0.0032, 0.001, (0.075, f + 0.004, EYE + 0.035), glow("tally light", (1, 0.03, 0.02), 9), "y", 0.0004)
-    # Screen below the lens: what a guest sees while posing.
-    screen(f + 0.0035, 1.05, 1.375, (0.20, 0.22, 0.25))
-    words("여기를 보세요", 0.016, (0, f + 0.0042, EYE + 0.083), glow("etched", (0.8, 0.84, 0.9), 0.6, base=0), "y", depth=0)
-    # Shelf, card reader, remote on its curly cable
-    box("shelf", (-0.205, f, 0.905), (0.205, f + 0.13, 0.925), wall_b, 0.004)
-    box("reader", (0.07, f + 0.012, 0.925), (0.155, f + 0.098, 0.968), black, 0.006)
-    box("reader light", (0.092, f + 0.0985, 0.945), (0.133, f + 0.099, 0.948), glow("reader led", (0.1, 1, 0.35), 2.5), 0)
-    disc("hook", 0.005, 0.03, (-0.17, f + 0.004, 1.02), chrome, "y")
-    coil("cable", (-0.17, f + 0.03, 1.0), (-0.118, f + 0.05, 0.70), 0.10, 0.0085, 0.0019, 30, rubber)
-    turned("remote", [(0.00001, 0.0), (0.012, 0.002), (0.0155, 0.01), (0.0145, 0.06), (0.0125, 0.088), (0.009, 0.094), (0.00001, 0.095)], (-0.095, f + 0.068, 0.9255), black, "z")
-    disc("remote button", 0.0075, 0.005, (-0.095, f + 0.068, 1.0195), red, "z")
+    if station:
+        box("front middle", (-0.597, FRONT - 0.03, 0.603), (0.597, FRONT, 2.12), wall_b)
+        station({"body": wall_b, "trim": trim, "panel": panel_m, "cap": cap})
+    else:
+        tower(black, glass, white, wall_b, chrome, rubber, red)
 
     # ---- floor: dark stone vinyl in big squares, worn where people stand
     m = Mat("floor")
@@ -238,3 +221,32 @@ def build():
     for i in range(9):
         box("vent", (0.66, -0.52 + i * 0.045, TOP - 0.007), (0.90, -0.503 + i * 0.045, TOP + 0.003), grid, 0.001)
     return {"camera": dict(at=(0, -0.8, EYE))}
+
+
+def tower(black, glass, white, wall_b, chrome, rubber, red):
+    # Two tall soft lights set into the wall, one each side of the camera tower.
+    for s in (-1, 1):
+        cxl = s * 0.405
+        w = 0.165
+        box("light frame", (cxl - w - 0.018, FRONT - 0.03, 0.62), (cxl + w + 0.018, FRONT + 0.010, 2.10), black, 0.003)
+        box("light", (cxl - w, FRONT + 0.004, 0.638), (cxl + w, FRONT + 0.013, 2.082), glow("soft light %d" % s, (1.0, 0.955, 0.90), 5.2 if s < 0 else 4.0, (cxl, FRONT, 1.36), (w, 0, 0.74), 0.6, 0.03, 0.28), 0.002)
+    # The camera tower: black, with a lens behind glass, a live screen and a shelf.
+    box("tower", (-0.205, FRONT - 0.03, 0.62), (0.205, -0.86, 2.10), black, 0.006)
+    f = -0.86
+    box("tower glass", (-0.195, f - 0.002, 0.95), (0.195, f + 0.004, 2.085), glass, 0.002)
+    turned("lens barrel", [(0.030, 0), (0.044, 0), (0.044, 0.050), (0.041, 0.056), (0.036, 0.056), (0.033, 0.044), (0.027, 0.040), (0.027, 0.02)], (0, f + 0.002, EYE), black, "y")
+    coat = plain("lens", (0.01, 0.006, 0.03), 0.02, coat=1, mottled=0, spec=1.0)
+    turned("lens", [(0.00001, 0.036), (0.012, 0.0345), (0.021, 0.030), (0.028, 0.024)], (0, f + 0.002, EYE), coat, "y")
+    turned("lens ring", [(0.0405, 0.0561), (0.0412, 0.0566), (0.0419, 0.0561)], (0, f + 0.002, EYE), white, "y")
+    disc("tally", 0.0032, 0.001, (0.075, f + 0.004, EYE + 0.035), glow("tally light", (1, 0.03, 0.02), 9), "y", 0.0004)
+    # Screen below the lens: what a guest sees while posing.
+    screen(f + 0.0035, 1.05, 1.375, (0.20, 0.22, 0.25))
+    words("여기를 보세요", 0.016, (0, f + 0.0042, EYE + 0.083), glow("etched", (0.8, 0.84, 0.9), 0.6, base=0), "y", depth=0)
+    # Shelf, card reader, remote on its curly cable
+    box("shelf", (-0.205, f, 0.905), (0.205, f + 0.13, 0.925), wall_b, 0.004)
+    box("reader", (0.07, f + 0.012, 0.925), (0.155, f + 0.098, 0.968), black, 0.006)
+    box("reader light", (0.092, f + 0.0985, 0.945), (0.133, f + 0.099, 0.948), glow("reader led", (0.1, 1, 0.35), 2.5), 0)
+    disc("hook", 0.005, 0.03, (-0.17, f + 0.004, 1.02), chrome, "y")
+    coil("cable", (-0.17, f + 0.03, 1.0), (-0.118, f + 0.05, 0.70), 0.10, 0.0085, 0.0019, 30, rubber)
+    turned("remote", [(0.00001, 0.0), (0.012, 0.002), (0.0155, 0.01), (0.0145, 0.06), (0.0125, 0.088), (0.009, 0.094), (0.00001, 0.095)], (-0.095, f + 0.068, 0.9255), black, "z")
+    disc("remote button", 0.0075, 0.005, (-0.095, f + 0.068, 1.0195), red, "z")

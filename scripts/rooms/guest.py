@@ -42,12 +42,14 @@ def load(which, eye=EYE, at=(0, 0.02), pose=None):
     return rig, skins
 
 
-def stand_in():
+def stand_in(pose=None):
     """Unseen by the camera, but the walls see it: a soft shadow and a dim reflection of nobody in particular."""
-    _, skins = load("01")
+    _, skins = load("01", pose=pose)
     looks = {"head": plain("guest skin", (0.10, 0.075, 0.06), 0.6), "body": plain("guest cloth", (0.045, 0.045, 0.05), 0.85), "opacity": plain("guest hair", (0.02, 0.017, 0.015), 0.6)}
     for o in skins:
         o.visible_camera = False
+        # Mirrored in the monitor it would stand beside the real visitor.
+        o.visible_glossy = pose is None
         for i, slot in enumerate(o.material_slots):
             key = next((k for k in looks if k in slot.material.name.lower()), "body")
             slot.material = looks[key]
@@ -80,7 +82,11 @@ def alone(which, turn=0.0):
     bpy.context.scene.render.film_transparent = True
 
 
-def relax(rig, turn):
+def at_ease(rig):
+    relax(rig, 0.0, 1.15)
+
+
+def relax(rig, turn, drop=0.52):
     for b in rig.pose.bones:
         n = b.name.replace(" ", "").lower()
         # World axes: tip the head and lower the arms a little.
@@ -88,9 +94,9 @@ def relax(rig, turn):
         if n.endswith("head"):
             spin = Quaternion((0, 0, 1), turn) @ Quaternion((0, 1, 0), 0.07)
         elif n.endswith("lupperarm"):
-            spin = Quaternion((0, 1, 0), 0.52)
+            spin = Quaternion((0, 1, 0), drop)
         elif n.endswith("rupperarm"):
-            spin = Quaternion((0, 1, 0), -0.52)
+            spin = Quaternion((0, 1, 0), -drop)
         if spin:
             rest = (rig.matrix_world @ b.matrix).to_quaternion()
             b.rotation_mode = "QUATERNION"

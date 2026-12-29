@@ -180,6 +180,11 @@ export class Studio {
     return this.easy ? Math.max(100, this.pace * 1.25) : 0;
   }
 
+  /** Where the visitor's head is, as the room follows it. */
+  get place() {
+    return this.head;
+  }
+
   private checkFrame() {
     if (!this.ownRoom && (this.coverage === null || !this.previous || !this.lifted || !this.scene || !this.reading)) {
       throw new Error("No masked frame");

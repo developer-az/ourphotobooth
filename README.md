@@ -10,6 +10,7 @@ Everything happens on the visitor's device. Camera pictures are never uploaded, 
 2. **Booth.** Sky blue, navy, red box, elevator, or your own room without a backdrop. You stand inside the booth and look around it: drag, use the arrow keys, or on a phone tap once and move it.
 3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
 4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
+   The elevator has a rendered camera station instead of that desk: the monitor shows the live picture, the timer, sound, camera, way out and stop are lift buttons on the console, and the wired remote starts the shoot and takes a cut early. Space and Enter press the remote. A ring around the lens fills as the cut comes closer, and the strobes light the whole booth.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
 6. **Decorate.** Tone filters, a flip that turns the visitors around, so writing on their clothes can be read, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
 7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet, and the preview shows that sheet when you choose it. Phones use the share sheet, so prints can go straight to Photos.
@@ -52,6 +53,9 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 - **The background has depth.** `depth.ts` shifts near things more than far ones as the visitor's head moves, a few pixels and slowly. Each photo and GIF frame remembers the head position it was shown with, so it is developed with the same background. It stands still when the visitor asks for reduced motion.
 - **A flip turns only the visitor.** Every photo and GIF frame is finished twice, the second time with the visitor mirrored in front of the same room, with a new shadow and new light. So the lift's floor number always reads correctly. In your own room there is no cut-out, and the whole picture turns.
 - **The 360 view has no library.** `sphere.ts` is one small WebGL shader. Until its picture has loaded, or without WebGL, a still from the same angle stands in.
+- **The station is a picture with switches.** `Station.tsx` lays the live picture onto the rendered monitor with a perspective matrix. `station.ts` is one shader that mixes a few renders of the same view: lamps on, light from the doorway, strobes fired, the monitor's own glow, all buttons lit, all buttons pressed. So a lit button really lights the steel around it. What is behind the monitor shifts a little with the visitor. There are three fit-outs: desktop, upright phone and sideways phone, where the lens sits beside the monitor like the phone's own. Each loads 0.2 to 0.6 MB, the station itself first. Without WebGL the plain picture stays and the buttons light up with CSS.
+- **The way in never holds anyone up.** The curtain, the lamps and the monitor take 1.3 seconds while the camera and the backdrop load. Any key or touch ends it, a second visit skips it, and so does reduced motion.
+- **One soft flash per cut.** Cuts are at least 0.9 seconds apart, so it never flickers. With reduced motion it is dimmer and slower.
 - **Other art is drawn in code.** Visitors on sample prints, frames and stickers are canvas or SVG, and so is "my room". The two cats are pixel images.
 
 ## Project structure
@@ -68,10 +72,13 @@ src/app/                     Entrance page, booth page, global styles
 src/components/ShopWall.tsx  The wall of prints on the entrance
 src/components/BackGate.tsx  Hears Back before the router does
 src/components/booth/        One component per step, held together by Visit.tsx;
-                             useVisitHistory.ts gives every step its own Back entry
+                             useVisitHistory.ts gives every step its own Back entry,
+                             useShoot.ts runs the camera and the countdown for both
+                             ShootStep.tsx (plain desk) and Station.tsx (rendered station)
 src/lib/
   booths.ts                  Booth list, and the drawing of "my room"
   rooms.ts, rooms/           Loading a booth's pictures, and what was measured in it
+  station.ts                 The rendered camera station and its lamps
   sphere.ts, depth.ts        The 360 degree view, and the background that shifts
   characters.ts, samples.ts  Drawn visitors for the sample prints
   camera.ts                  Opening the camera, and its error messages

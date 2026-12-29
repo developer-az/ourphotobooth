@@ -14,7 +14,7 @@ export interface Question {
 }
 
 /** Asks before something is lost. Escape and a tap outside both mean no. */
-export default function Ask({ question, onClose }: { question: Question; onClose: () => void }) {
+export default function Ask({ question, inside, onClose }: { question: Question; /** Asked on a booth's monitor instead of the shop's paper. */ inside?: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -23,7 +23,7 @@ export default function Ask({ question, onClose }: { question: Question; onClose
     return () => dialog.close();
   }, []);
   return (
-    <dialog ref={ref} className={styles.ask} aria-labelledby="ask-title" aria-describedby="ask-body"
+    <dialog ref={ref} className={styles.ask} data-inside={inside || undefined} aria-labelledby="ask-title" aria-describedby="ask-body"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -37,8 +37,8 @@ export default function Ask({ question, onClose }: { question: Question; onClose
       <h2 id="ask-title">{question.title}</h2>
       <p id="ask-body">{question.body}</p>
       <div className={styles.answers}>
-        <button type="button" className="slab" onClick={onClose}>{question.no}</button>
-        <button type="button" className="ruled" onClick={() => {
+        <button type="button" className={inside ? styles.stay : "slab"} onClick={onClose}>{question.no}</button>
+        <button type="button" className={inside ? styles.go : "ruled"} onClick={() => {
           onClose();
           question.onYes();
         }}>{question.yes}</button>

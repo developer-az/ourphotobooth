@@ -13,6 +13,8 @@ EYE = 1.5
 ASSETS = os.environ.get("ROOM_ASSETS", "")
 # Set while measuring light: lamps then show their full strength.
 METER = False
+# Lamps turned up or down for one picture, by the first words of their name. See `station.PASSES`.
+LEVEL = {}
 FONT = os.path.join(ASSETS, "GothicA1-Regular.ttf")
 
 
@@ -152,6 +154,7 @@ def plain(name, colour, rough=0.5, metal=0.0, mottled=0.04, bump=0.0, coat=0.0, 
 def glow(name, colour, strength, centre=None, size=None, falloff=0.0, grain=0.0, seen=None, base=0.8):
     """A lit diffuser. Real ones are brighter in the middle and slightly uneven."""
     m = Mat(name)
+    strength *= next((k for start, k in LEVEL.items() if name.startswith(start)), 1)
     power = strength
     if centre is not None and falloff:
         d = m.node("ShaderNodeVectorMath", {0: m.where(), 1: centre}, operation="SUBTRACT").outputs[0]
@@ -280,7 +283,8 @@ def words(text, size, at, mat, facing="-y", align="CENTER", weight=0, depth=0.00
     c.offset = weight
     c.font = bpy.data.fonts.load(FONT, check_existing=True)
     o = link(bpy.data.objects.new("text " + text, c), mat)
-    turn = {"-y": Matrix.Rotation(math.pi / 2, 4, "X"),
+    turn = {"z": Matrix(),
+            "-y": Matrix.Rotation(math.pi / 2, 4, "X"),
             "y": Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X"),
             "x": Matrix.Rotation(math.pi / 2, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X"),
             "-x": Matrix.Rotation(-math.pi / 2, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X")}[facing]

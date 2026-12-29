@@ -61,7 +61,37 @@
   font-size: 14px;
 }
 
+/* Inside a rendered booth the shop's white paper would glare over the station. */
+.visit[data-inside] {
+  height: 100dvh;
+  min-height: 0;
+  background: #0b0c0e;
+}
+
+.visit[data-inside] .bar {
+  background: #0b0c0e;
+  border-color: #22262c;
+  color: #e6eaee;
+}
+
+.visit[data-inside] .name {
+  color: #dbe3ec;
+}
+
+.visit[data-inside] .steps {
+  color: #8b95a1;
+}
+
+.visit[data-inside] .steps li[aria-current] {
+  color: #fff;
+}
+
+.visit[data-inside] .steps li[data-done] {
+  color: #a3b2c3;
+}
+
 .stage {
+  min-height: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
