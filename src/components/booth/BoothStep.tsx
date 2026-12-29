@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Painted from "@/components/Painted";
 import SamplePrint from "@/components/SamplePrint";
 import { BOOTHS, boothById, paintOwnRoom, plainRoom, type BoothId } from "@/lib/booths";
@@ -8,10 +9,12 @@ import RoomView from "./RoomView";
 import Stars from "./Stars";
 import styles from "./BoothStep.module.css";
 
+const subscribe = () => () => {};
+
 function Swatch({ id }: { id: BoothId }) {
   if (id === "own") return <Painted paint={plainRoom} className={styles.swatch} />;
   // eslint-disable-next-line @next/next/no-img-element -- Already small, and the sample prints use the same file.
-  return <img src={roomFile(id, "wall")} alt="" className={styles.swatch} />;
+  return <img src={roomFile(id, "wall")} fetchPriority="high" alt="" className={styles.swatch} />;
 }
 
 export default function BoothStep({ value, onChange, onNext }: {
@@ -20,6 +23,7 @@ export default function BoothStep({ value, onChange, onNext }: {
   onNext: () => void;
 }) {
   const booth = boothById(value);
+  const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   return (
     <div className={styles.page}>
       <div className={styles.inside}>
@@ -46,7 +50,7 @@ export default function BoothStep({ value, onChange, onNext }: {
           </div>
         </div>
         <div className={styles.choose}>
-          <fieldset className={styles.doors}>
+          <fieldset className={styles.doors} disabled={!interactive}>
             <legend className="visuallyHidden">Booths</legend>
             {BOOTHS.map((item) => (
               <label key={item.id} className={styles.door}>
@@ -59,7 +63,9 @@ export default function BoothStep({ value, onChange, onNext }: {
               </label>
             ))}
           </fieldset>
-          <button type="button" className={`slab ${styles.go}`} onClick={onNext}>Use this booth</button>
+          <button type="button" className={`slab ${styles.go}`} disabled={!interactive} onClick={onNext}>
+            {interactive ? "Use this booth" : "Loading booth…"}
+          </button>
         </div>
       </div>
     </div>

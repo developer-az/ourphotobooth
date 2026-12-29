@@ -66,7 +66,7 @@ export default function RoomView({ id, name }: { id: RoomId; name: string }) {
       <picture>
         <source media={landscape} srcSet={roomFile(id, "still-landscape")} />
         <source media={portrait} srcSet={roomFile(id, "still-portrait")} />
-        <img src={roomFile(id, "still")} alt={ready ? "" : `Inside the ${name} booth`} className={styles.still} />
+        <img src={roomFile(id, "still")} fetchPriority="high" alt={ready ? "" : `Inside the ${name} booth`} className={styles.still} />
       </picture>
       <div ref={holder} />
       {ready && (tilt === "offer" ? (

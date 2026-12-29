@@ -3,8 +3,9 @@ import { Gaegu, Gothic_A1, Sacramento } from "next/font/google";
 import BackGate from "@/components/BackGate";
 import "./globals.css";
 
-const sans = Gothic_A1({ variable: "--font-sans", weight: ["200", "400", "600"], subsets: ["latin"] });
-const hand = Gaegu({ variable: "--font-hand", weight: ["400", "700"], subsets: ["latin"] });
+// Preloading these Korean families queues hundreds of unicode ranges ahead of hydration.
+const sans = Gothic_A1({ variable: "--font-sans", weight: ["200", "400", "600"], preload: false });
+const hand = Gaegu({ variable: "--font-hand", weight: ["400", "700"], preload: false });
 const script = Sacramento({ variable: "--font-script", weight: "400", subsets: ["latin"] });
 
 export const metadata: Metadata = {
