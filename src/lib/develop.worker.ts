@@ -4,7 +4,7 @@ import { standBoth, type Deep, type Head } from "./depth";
 import { boxMean } from "./filters";
 import type { Reading, Scene } from "./light";
 import { agreesWithLive, usableMatte } from "./matte";
-import { download } from "./download";
+import { loadModnet } from "./modnet";
 
 /** One plain camera frame. `rough` is the live view's mask of it, or null where no cut-out ran. */
 export interface Take {
@@ -44,17 +44,7 @@ env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (naviga
 let session: Promise<InferenceSession> | null = null;
 const model = () => {
   // The still and GIF workers can have separate lifetimes. Reuse the bytes across both and later visits.
-  session ??= (async () => {
-    const url = new URL("/matte/modnet.onnx?v=25f165da9bfd", self.location.origin);
-    const cache = await self.caches?.open("booth-models").catch(() => undefined);
-    const saved = await cache?.match(url).catch(() => undefined);
-    if (saved) return InferenceSession.create(await saved.arrayBuffer(), { executionProviders: ["wasm"] });
-    const response = await download(url.href, { cache: "force-cache" });
-    const bytes = await response.arrayBuffer();
-    const net = await InferenceSession.create(bytes, { executionProviders: ["wasm"] });
-    await cache?.put(url, new Response(bytes)).catch(() => {});
-    return net;
-  })();
+  session ??= loadModnet().then((bytes) => InferenceSession.create(bytes, { executionProviders: ["wasm"] }));
   return session;
 };
 
