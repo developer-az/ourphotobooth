@@ -47,7 +47,7 @@ export interface RoomLight {
 }
 
 export const ROOM_LIGHTS: Record<Exclude<BoothId, "own">, RoomLight> = {
-  sky: { direction: [-0.4, -0.5, 0.8], colour: [0.99, 0.992, 1], softness: 0.8, ambient: { colour: [0.72, 0.85, 1], amount: 0.62 }, brightness: 0.85, wall: 0.8 },
+  sky: { direction: [-0.4, -0.5, 0.8], colour: [0.99, 0.992, 1], softness: 0.7, ambient: { colour: [0.72, 0.85, 1], amount: 0.55 }, brightness: 0.85, wall: 0.8 },
   navy: { direction: [-0.4, -0.5, 0.8], colour: [1, 0.996, 1], softness: 0.65, ambient: { colour: [0.72, 0.78, 1], amount: 0.42 }, brightness: 0.7, wall: 0.8 },
   red: { direction: [-0.35, -0.6, 0.7], colour: [1, 0.975, 0.95], softness: 0.5, ambient: { colour: [1, 0.55, 0.55], amount: 0.36 }, brightness: 0.5, wall: 0.5 },
   elevator: { direction: [0, -0.9, 0.45], colour: [0.985, 0.995, 1], softness: 0.6, ambient: { colour: [0.94, 0.97, 1], amount: 0.42 }, brightness: 0.55, wall: 0.6 },
@@ -150,9 +150,10 @@ export function readLight({ data, width: w, height: h }: Picture, alpha: Float32
     for (let v = 0; v < 256; v++) if ((sum += counts[v]) >= total * share && sum) return v;
     return 255;
   };
-  const black = mine > 60 ? clamp(at(person, mine, 0.012) - 12, 0, 30) : 0;
-  const white = at(room, seen, 0.97);
-  const gain = clamp((214 - black) / Math.max(1, white - black), 1, 1.4) * clamp(1 + (100 - at(room, seen, 0.5)) / 900, 0.97, 1.06);
+  // Haze sits over the whole picture. A visitor in pale clothes, or a room without anything dark, is not haze.
+  const black = mine > 60 ? clamp(Math.min(at(person, mine, 0.01), at(room, seen, 0.01) + 6) - 12, 0, 22) : 0;
+  const white = Math.max(at(room, seen, 0.97), at(person, mine, 0.95));
+  const gain = clamp((206 - black) / Math.max(1, white - black), 1, 1.3) * clamp(1 + (100 - at(room, seen, 0.5)) / 900, 0.97, 1.06);
 
   // Grey things say what colour the room's light is. They are only half believed: some walls are cream.
   const trust = 0.55 * clamp(grey[3] / (seen * 0.12), 0, 1);

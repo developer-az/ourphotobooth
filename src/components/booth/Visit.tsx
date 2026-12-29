@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { boothById, type BoothId } from "@/lib/booths";
+import { Darkroom } from "@/lib/darkroom";
 import { clearFinishCache } from "@/lib/finishes";
 import { LAYOUTS, type LayoutId } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
@@ -32,7 +33,7 @@ const STEPS = [
 type StepId = (typeof STEPS)[number]["id"];
 const indexOf = (id: StepId) => STEPS.findIndex((item) => item.id === id);
 
-const freshDesign = (): Design => ({ filter: "soft", finish: "white", stickers: [], caption: "", showDate: true, showQr: true });
+const freshDesign = (): Design => ({ filter: "soft", flip: false, finish: "white", stickers: [], caption: "", showDate: true, showQr: true });
 
 export default function Visit() {
   const [step, setStep] = useState<StepId>("booth");
@@ -41,6 +42,7 @@ export default function Visit() {
   const [shots, setShots] = useState<Shot[]>([]);
   /** The booth and frame the cuts were taken for. */
   const [takenIn, setTakenIn] = useState<{ booth: BoothId; layout: LayoutId } | null>(null);
+  const [darkroom] = useState(() => new Darkroom());
   const [picks, setPicks] = useState<(number | null)[]>([]);
   const [design, setDesign] = useState<Design>(freshDesign);
   const [date, setDate] = useState(() => new Date());
@@ -51,10 +53,17 @@ export default function Visit() {
   const layout = LAYOUTS[layoutId];
 
   useEffect(() => () => {
+    darkroom.close();
     releaseSegmenter();
     closeSound();
     clearFinishCache();
-  }, []);
+  }, [darkroom]);
+
+  // The moments before every cut on the table. Whatever was thrown away goes, and what was picked is developed.
+  useEffect(() => darkroom.only(shots.map((shot) => shot.id)), [darkroom, shots]);
+  useEffect(() => {
+    if (step !== "shoot") darkroom.want(picks.filter((id) => id !== null));
+  }, [darkroom, picks, step]);
 
   // Each step starts at its heading, for keyboards and screen readers.
   const first = useRef(true);
@@ -167,7 +176,7 @@ export default function Visit() {
           }} onNext={enterBooth} />
         )}
         {step === "shoot" && (
-          <ShootStep booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")} />
+          <ShootStep darkroom={darkroom} booth={boothId} layout={layout} shots={shots} onShots={setShots} onDone={finishShooting} onBack={() => show("frame")} />
         )}
         {step === "pick" && (
           <PickStep layout={layout} finish={design.finish} shots={shots} picks={picks} onPicks={setPicks} date={date}
@@ -192,7 +201,7 @@ export default function Visit() {
             }} />
         )}
         {step === "print" && (
-          <PrintStep layout={layout} shots={chosen} design={design} date={date} onBack={() => show("decorate")}
+          <PrintStep layout={layout} shots={chosen} darkroom={darkroom} design={design} date={date} onBack={() => show("decorate")}
             onAgain={() => show("booth", () => {
               setShots([]);
               setPicks([]);

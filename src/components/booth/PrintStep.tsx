@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Darkroom } from "@/lib/darkroom";
 import { exportGif, exportStill, saveFile, canShareFiles, type FileKind } from "@/lib/export";
 import { isStrip, type Layout } from "@/lib/layouts";
 import { formatDate, type Design } from "@/lib/print";
@@ -16,9 +17,10 @@ const KINDS: { id: FileKind; name: string; about: string }[] = [
   { id: "gif", name: "GIF", about: "Moves, with the second before each cut" },
 ];
 
-export default function PrintStep({ layout, shots, design, date, onBack, onAgain }: {
+export default function PrintStep({ layout, shots, darkroom, design, date, onBack, onAgain }: {
   layout: Layout;
   shots: Shot[];
+  darkroom: Darkroom;
   design: Design;
   date: Date;
   onBack: () => void;
@@ -40,13 +42,14 @@ export default function PrintStep({ layout, shots, design, date, onBack, onAgain
     let file = files.current.get(key);
     if (!file) {
       file = kind === "gif"
-        ? exportGif(layout, work.design, work.shots, date, setProgress)
+        ? darkroom.moving(work.shots.map((shot) => shot.id), (share) => setProgress(share * 0.6))
+          .then((before) => exportGif(layout, work.design, work.shots, before, date, (share) => setProgress(0.6 + share * 0.4)))
         : exportStill(kind, layout, work.design, work.shots, date, pair);
       files.current.set(key, file);
       file.catch(() => files.current.delete(key));
     }
     return file;
-  }, [layout, work, date]);
+  }, [layout, darkroom, work, date]);
 
   useEffect(() => {
     const kept = files.current;

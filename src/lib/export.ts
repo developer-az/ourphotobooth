@@ -2,13 +2,13 @@ import type { GifJob } from "./gif.worker";
 import { isStrip, type Layout } from "./layouts";
 import { loadPrintFonts, printCanvas, renderPrint, type Design } from "./print";
 import { context, makeCanvas } from "./random";
-import { developed, type Shot } from "./shots";
+import { developed, movingScale, shrink, type Shot } from "./shots";
 import { loadStickerImages } from "./stickers";
 
 export type FileKind = "png" | "jpg" | "gif";
 
-const MOTION_FRAMES = 10;
-const MOTION_DELAY = 110;
+/** How long the moment before the cut lasts, in milliseconds. */
+const MOTION_TIME = 1100;
 
 function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {
   return new Promise<Blob>((resolve, reject) =>
@@ -47,21 +47,25 @@ export async function exportStill(kind: "png" | "jpg", layout: Layout, design: D
   }
 }
 
-export async function exportGif(layout: Layout, design: Design, shots: Shot[], date: Date, onProgress: (share: number) => void) {
+/** `before` holds the finished frames ahead of each cut, and the cut itself is always the last one. */
+export async function exportGif(layout: Layout, design: Design, shots: Shot[], before: ImageData[][], date: Date, onProgress: (share: number) => void) {
   await Promise.all([loadPrintFonts(design.caption), loadStickerImages()]);
-  const scale = 0.5;
+  const scale = movingScale(layout);
   const canvas = makeCanvas(layout.width * scale, layout.height * scale);
   const ctx = context(canvas, { willReadFrequently: true });
+  const rolls = shots.map((shot, i) => [...before[i], shot.still]);
+  const count = Math.max(2, ...rolls.map((roll) => roll.length));
   const frames: ArrayBuffer[] = [];
-  for (let f = 0; f < MOTION_FRAMES; f++) {
-    const photos = shots.map((shot) => {
-      const at = Math.min(shot.motion.length - 1, Math.round((f / (MOTION_FRAMES - 1)) * (shot.motion.length - 1)));
-      return developed(shot.motion[at] ?? shot.still, design.filter);
+  for (let f = 0; f < count; f++) {
+    const photos = rolls.map((roll) => {
+      const image = roll[Math.round((f / (count - 1)) * (roll.length - 1))];
+      const small = scale < 1 && image.width > layout.cells[0].w * scale + 1;
+      return developed(small ? shrink(image, Math.round(layout.cells[0].w * scale)) : image, design.filter);
     });
     renderPrint(ctx, layout, design, photos, date, scale);
     frames.push(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
     for (const photo of photos) photo.width = photo.height = 0;
-    onProgress(((f + 1) / MOTION_FRAMES) * 0.5);
+    onProgress(((f + 1) / count) * 0.4);
     // Let the page breathe between frames.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
@@ -71,7 +75,7 @@ export async function exportGif(layout: Layout, design: Design, shots: Shot[], d
     order: [...forward, ...forward.slice(1, -1).reverse()],
     width: canvas.width,
     height: canvas.height,
-    delay: MOTION_DELAY,
+    delay: Math.round(MOTION_TIME / count / 10) * 10,
   };
   canvas.width = canvas.height = 0;
   const worker = new Worker(new URL("./gif.worker.ts", import.meta.url));
@@ -79,7 +83,7 @@ export async function exportGif(layout: Layout, design: Design, shots: Shot[], d
     return await new Promise<Blob>((resolve, reject) => {
       worker.onmessage = ({ data }: MessageEvent<{ progress?: number; bytes?: Uint8Array<ArrayBuffer> }>) => {
         if (data.bytes) resolve(new Blob([data.bytes], { type: "image/gif" }));
-        else onProgress(0.5 + (data.progress ?? 0) * 0.5);
+        else onProgress(0.4 + (data.progress ?? 0) * 0.6);
       };
       worker.onerror = () => reject(new Error("The GIF could not be made"));
       worker.postMessage(job, frames);

@@ -2,26 +2,13 @@ import { boxMean } from "./filters";
 
 /**
  * Edge work for the cut-out. Plain arrays and maths, shared by the live view
- * and the worker that finishes each photo, so both light and place the visitor
- * in exactly the same way.
+ * and the worker that finishes every photo and moving frame.
  */
 export interface Picture {
   data: Uint8ClampedArray;
   width: number;
   height: number;
 }
-
-/** The studio's lamps: a soft-light layer of rgba(248, 251, 255, .46), worked out once per channel. */
-const LAMP = [248, 251, 255].map((lamp) => {
-  const table = new Uint8ClampedArray(256);
-  const s = lamp / 255;
-  for (let i = 0; i < 256; i++) {
-    const c = i / 255;
-    const lifted = c <= 0.25 ? ((16 * c - 12) * c + 4) * c : Math.sqrt(c);
-    table[i] = 255 * (c + 0.46 * (2 * s - 1) * (lifted - c));
-  }
-  return table;
-});
 
 /** For every pixel along one side: its two neighbours in a smaller grid, and how far it is between them. */
 function lerpAxis(size: number, from: number) {
@@ -154,7 +141,9 @@ export function followEdges(mask: Float32Array, small: Picture, full: Picture, {
             (ag[p] * wp + ag[q] * wq + ag[s] * ws + ag[t] * wt) * px[k + 1] +
             (ab[p] * wp + ab[q] * wq + ab[s] * ws + ab[t] * wt) * px[k + 2]) / 255 +
           a0[p] * wp + a0[q] * wq + a0[s] * ws + a0[t] * wt;
-        const v = (follow - low) / (high - low);
+        // The rule can overshoot on a fold or a stray highlight. Well inside or outside the mask, the mask wins.
+        const near = mm[p] * wp + mm[q] * wq + mm[s] * ws + mm[t] * wt;
+        const v = Math.min(near * 12, Math.max((near - 0.86) * 9, (follow - low) / (high - low)));
         out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v);
       }
     }
@@ -162,31 +151,47 @@ export function followEdges(mask: Float32Array, small: Picture, full: Picture, {
   return out;
 }
 
-/** Half the size, averaging every 2 × 2 block. Learning the edge rule needs no more, and costs a quarter. */
-export function halve(mask: Float32Array, picture: Picture) {
-  const w = picture.width >> 1;
-  const h = picture.height >> 1;
-  const row = picture.width;
-  const small = new Float32Array(w * h);
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const from = y * 2 * row + x * 2;
-      const to = y * w + x;
-      small[to] = (mask[from] + mask[from + 1] + mask[from + row] + mask[from + row + 1]) / 4;
-      for (let c = 0; c < 3; c++) {
-        const k = from * 4 + c;
-        data[to * 4 + c] = (picture.data[k] + picture.data[k + 4] + picture.data[k + row * 4] + picture.data[k + row * 4 + 4]) / 4;
+/** A smaller copy of a mask, where every value is the mean of the ones it stands for. */
+export function shrinkMask(mask: ArrayLike<number>, size: number, to: number) {
+  const n = size / to;
+  const out = new Float32Array(to * to);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[Math.floor(y / n) * to + Math.floor(x / n)] += mask[y * size + x];
+  for (let i = 0; i < out.length; i++) out[i] /= n * n;
+  return out;
+}
+
+/** A smaller copy of a picture, averaged the same way. */
+export function shrinkPicture({ data, width: w, height: h }: Picture, tw: number, th: number): Picture {
+  const out = new Uint8ClampedArray(tw * th * 4);
+  for (let y = 0; y < th; y++) {
+    const y0 = Math.floor((y * h) / th);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * h) / th));
+    for (let x = 0; x < tw; x++) {
+      const x0 = Math.floor((x * w) / tw);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * w) / tw));
+      const k = (y * tw + x) * 4;
+      for (let c = 0; c < 4; c++) {
+        let sum = 0;
+        for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) sum += data[(py * w + px) * 4 + c];
+        out[k + c] = sum / ((y1 - y0) * (x1 - x0));
       }
     }
   }
-  return { mask: small, picture: { data, width: w, height: h } };
+  return { data: out, width: tw, height: th };
+}
+
+/** Learning the edge rule needs no more than this, and it costs a quarter of the full mask. */
+const LEARN = 128;
+
+/** The live edge: the small model's mask, redrawn from the picture's colours. `one` is the mask's value for a certain person. */
+export function quickEdge(mask: ArrayLike<number>, size: number, picture: Picture, one = 1) {
+  return followEdges(shrinkMask(mask, size, LEARN).map((v) => v / one), shrinkPicture(picture, LEARN, LEARN), picture, { radius: 2, epsilon: 0.001, low: 0.35, high: 0.9 });
 }
 
 /**
  * Lifts the visitor out of the room, in place: edge pixels are a mix of person
- * and room, so the room's share is taken out of their colour. Then the lamps go
- * on and the alpha is written.
+ * and room, so the room's share is taken out of their colour. Then the alpha is
+ * written.
  */
 export function liftOut(picture: Picture, alpha: Float32Array) {
   const { data, width: w, height: h } = picture;
@@ -217,7 +222,6 @@ export function liftOut(picture: Picture, alpha: Float32Array) {
   const room = [rr, rg, rb];
   const xs = lerpAxis(w, gw);
   const ys = lerpAxis(h, gh);
-  const [lampR, lampG, lampB] = LAMP;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -243,9 +247,6 @@ export function liftOut(picture: Picture, alpha: Float32Array) {
           data[k + c] = mine + a * (data[k + c] - a * mine - (1 - a) * theirs);
         }
       }
-      data[k] = lampR[data[k]];
-      data[k + 1] = lampG[data[k + 1]];
-      data[k + 2] = lampB[data[k + 2]];
       data[k + 3] = a * 255;
     }
   }

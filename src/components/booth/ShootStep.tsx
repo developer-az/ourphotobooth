@@ -4,12 +4,14 @@ import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { boothById, type BoothId } from "@/lib/booths";
 import { CAMERA_HELP, facesVisitor, openCamera, problemFrom, stopCamera, type CameraProblem } from "@/lib/camera";
+import type { Darkroom } from "@/lib/darkroom";
+import type { Take } from "@/lib/develop.worker";
 import type { Layout } from "@/lib/layouts";
-import { Finisher } from "@/lib/matte";
 import { loadSegmenter } from "@/lib/segmenter";
-import type { Shot } from "@/lib/shots";
+import type { Reading } from "@/lib/light";
+import { movingScale, shrink, type Shot } from "@/lib/shots";
 import { shutter, tick, unlockSound } from "@/lib/sound";
-import { Studio, type Negative } from "@/lib/studio";
+import { Studio } from "@/lib/studio";
 import ShotThumb from "./ShotThumb";
 import styles from "./ShootStep.module.css";
 
@@ -24,7 +26,8 @@ const MOTION_EVERY = 110;
 const MOTION_KEEP = 10;
 const TIMERS = [3, 5, 8];
 
-export default function ShootStep({ booth, layout, shots, onShots, onDone, onBack }: {
+export default function ShootStep({ darkroom, booth, layout, shots, onShots, onDone, onBack }: {
+  darkroom: Darkroom;
   booth: BoothId;
   layout: Layout;
   /** Every cut so far, also those from an earlier round. */
@@ -51,7 +54,6 @@ export default function ShootStep({ booth, layout, shots, onShots, onDone, onBac
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const segmenter = useRef<ImageSegmenter | null>(null);
-  const finisher = useRef<Finisher | null>(null);
   const taken = useRef<Shot[]>(shots);
   const roll = useRef({ on: false, deadline: 0, holdUntil: 0, second: -1, wait: 5000 });
   const live = useRef(false);
@@ -129,42 +131,35 @@ export default function ShootStep({ booth, layout, shots, onShots, onDone, onBac
     };
   }, [booth]);
 
-  // The finer cut-out for the photos. It loads after the live one, and nothing waits for it to start.
   useEffect(() => {
     backing.current = cutout;
-    if (cutout !== "on") return;
-    const loaded = new Finisher();
-    finisher.current = loaded;
-    return () => {
-      finisher.current = null;
-      loaded.close();
-    };
   }, [cutout]);
 
   const needed = layout.shots;
   const { w: cellW, h: cellH } = layout.cells[0];
+  const moving = movingScale(layout);
 
   // Live view and the automatic sequence share one clock. It outlives a lost camera, so the cuts do too.
   useEffect(() => {
     const view = video.current!;
     const run = roll.current;
-    const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, booth);
+    const studio = new Studio(canvas.current!, { w: cellW, h: cellH }, darkroom.open(booth, cellW, cellH, moving), moving);
     let frame = 0;
     let lastTime = -1;
     let nextMotion = 0;
     /** The moments before now, for the moving print. Never more than MOTION_KEEP frames. */
-    let motion: ImageData[] = [];
+    let motion: Take[] = [];
     let reviewing = false;
     let ending: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
     const pending: Promise<void>[] = [];
 
     /** Swaps a cut for the same frame with its finer edge, once that is ready. */
-    const develop = async (id: number, negative: Negative) => {
-      const lifted = await finisher.current?.finish(negative);
-      if (!lifted || closed) return;
-      const print = studio.print(lifted.person, lifted.alpha);
-      taken.current = taken.current.map((shot) => (shot.id === id ? { ...shot, still: print.still, motion: [...shot.motion.slice(0, -1), print.motion] } : shot));
+    const develop = async (id: number, take: Take, reading: Reading) => {
+      const still = await darkroom.still(id, take, reading);
+      if (!still || closed) return;
+      const thumb = shrink(still, Math.round(cellW / 2));
+      taken.current = taken.current.map((shot) => (shot.id === id ? { ...shot, still, thumb } : shot));
       onShots(taken.current);
     };
 
@@ -185,10 +180,12 @@ export default function ShootStep({ booth, layout, shots, onShots, onDone, onBac
 
     const snap = (now: number) => {
       const id = taken.current.reduce((max, shot) => Math.max(max, shot.id), 0) + 1;
-      const shot: Shot = { id, still: studio.still(), motion: [...motion, studio.motionFrame()].slice(-MOTION_KEEP), person: studio.whereabouts() };
+      const still = studio.still();
+      const shot: Shot = { id, still, thumb: shrink(still, Math.round(cellW / 2)), person: studio.whereabouts() };
       taken.current = [...taken.current, shot];
-      const negative = studio.negative();
-      if (negative) pending.push(develop(id, negative).catch(() => {}));
+      const reading = studio.light();
+      darkroom.keep(id, motion.slice(1 - MOTION_KEEP), reading);
+      if (reading) pending.push(develop(id, studio.take(false), reading).catch(() => {}));
       shutter();
       onShots(taken.current);
       setReview(shot.still);
@@ -229,7 +226,7 @@ export default function ShootStep({ booth, layout, shots, onShots, onDone, onBac
         // Always rolling, also behind the photo on review, so a cut taken early moves too.
         if (now >= nextMotion) {
           nextMotion = now + MOTION_EVERY;
-          motion.push(studio.motionFrame());
+          motion.push(studio.take(true));
           if (motion.length > MOTION_KEEP) motion.shift();
         }
       }
@@ -259,8 +256,9 @@ export default function ShootStep({ booth, layout, shots, onShots, onDone, onBac
       clearTimeout(ending);
       document.removeEventListener("visibilitychange", back);
       studio.dispose();
+      darkroom.shut();
     };
-  }, [booth, cellW, cellH, needed, onShots, onDone]);
+  }, [darkroom, booth, cellW, cellH, moving, needed, onShots, onDone]);
 
   const start = () => {
     unlockSound();
@@ -402,7 +400,7 @@ export default function ShootStep({ booth, layout, shots, onShots, onDone, onBac
         <ol className={styles.tray} aria-label="Cuts taken" style={{ "--ratio": cellW / cellH, "--count": needed } as React.CSSProperties}>
           {Array.from({ length: needed }, (_, i) => (
             <li key={i} data-next={(running && i === shots.length) || undefined}>
-              {shots[i] ? <ShotThumb image={shots[i].motion.at(-1)!} label={`Cut ${i + 1}`} /> : <span>{i + 1}</span>}
+              {shots[i] ? <ShotThumb image={shots[i].thumb} label={`Cut ${i + 1}`} /> : <span>{i + 1}</span>}
             </li>
           ))}
         </ol>

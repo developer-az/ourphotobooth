@@ -5,8 +5,7 @@ import { applyFilter, FILTERS } from "@/lib/filters";
 import { FINISHES } from "@/lib/finishes";
 import { isStrip, type Layout } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
-import { context, makeCanvas } from "@/lib/random";
-import { developed, toCanvas, type Shot } from "@/lib/shots";
+import { developed, PLACES, shrink, type Shot } from "@/lib/shots";
 import { freeSpot, STICKERS, stickerScale } from "@/lib/stickers";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
@@ -21,15 +20,6 @@ const TOOLS = [
   { id: "words", name: "Words", korean: "글씨" },
 ] as const;
 type ToolId = (typeof TOOLS)[number]["id"];
-
-function shrink(image: ImageData, width: number) {
-  const source = toCanvas(image);
-  const small = makeCanvas(width, (width * image.height) / image.width);
-  const ctx = context(small);
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(source, 0, 0, small.width, small.height);
-  return ctx.getImageData(0, 0, small.width, small.height);
-}
 
 export default function DecorateStep({ layout, shots, design, onDesign, date, onBack, onNext }: {
   layout: Layout;
@@ -54,12 +44,15 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
 
+  /** Where the visitors are on the print, which a flip turns around as well. */
+  const people = shots.map(({ person }) => (design.flip ? person?.map((_, i) => person[i - (i % PLACES) + PLACES - 1 - (i % PLACES)]) : person));
+
   const set = (change: Partial<Design>) => onDesign({ ...design, ...change });
 
   const addSticker = (id: string, size: number) => {
     const key = nextKey.current++;
     const placed = size * stickerScale(layout);
-    const spot = freeSpot(layout, id, placed, design.stickers, shots.map((shot) => shot.person));
+    const spot = freeSpot(layout, id, placed, design.stickers, people);
     set({ stickers: [...design.stickers, { key, id, size: placed, turn: 0, ...spot }] });
     setSelected(key);
   };
@@ -91,8 +84,8 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
           </div>
 
           <div className={styles.panel}>
-            {tool === "tone" && (
-              <div className={styles.tones}>
+            {tool === "tone" && (<>
+              <div className={styles.tones} data-flip={design.flip || undefined}>
                 {samples.map((item) => (
                   <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => set({ filter: item.id })}>
                     <span className={styles.toneArt}><ShotThumb image={item.image} /></span>
@@ -101,7 +94,11 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
                   </button>
                 ))}
               </div>
-            )}
+              <label className={`${styles.check} ${styles.flip}`}>
+                <input type="checkbox" checked={design.flip} onChange={(event) => set({ flip: event.target.checked })} />
+                <span><span lang="ko">좌우반전</span> Flip the photos, so writing on clothes reads the right way</span>
+              </label>
+            </>)}
             {tool === "frame" && (
               <div className={styles.finishes}>
                 {FINISHES.map((item) => (
