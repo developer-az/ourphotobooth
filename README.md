@@ -1,73 +1,81 @@
 # OurPhotobooth
 
-A web photobooth built with Next.js. Pick a strip layout, capture a countdown burst from your camera, decorate the strip, and download it as a PNG, JPG, or animated GIF.
+A Korean-style self photo studio in the browser. Walk past the wall of prints, pick a booth, let the timer shoot more cuts than you need, choose the best ones, decorate them and take the print home as a PNG, JPG or moving GIF.
 
-## Highlights
+Everything happens on the visitor's device. Camera pictures are never uploaded, and the pages are only allowed to talk to their own site.
 
-- Strip layouts: 4-cut diagonal, 3-cut diagonal, 4-cut square, and 6-cut grid
-- Countdown capture that records a short burst for each frame
-- Live filters: Normal, B/W, Soft, and Vintage
-- Sticker placement, resizing, and border colors in the editor
-- Downloads: PNG, JPG, and animated GIF
+## The visit
 
-## Tech Stack
+1. **Entrance.** The shop wall and the mirror. One way in.
+2. **Booth.** Sky blue, navy, red box, elevator, or your own room without a backdrop.
+3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
+4. **Shoot.** A mirrored live view with the backdrop already behind you, a 3, 5 or 8 second timer, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote.
+5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
+6. **Decorate.** Tone filters, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
+7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet. Phones use the share sheet, so prints can go straight to Photos.
 
-- Next.js 16 (App Router) and React 19
-- TypeScript
-- `react-webcam` for capture
-- `html2canvas`, `file-saver`, and `gif.js` for export
-- CSS Modules and `lucide-react`
+Print sizes are 1200 × 1800 px for cards and 600 × 1800 px for strips (300 dpi). GIFs are half that size.
 
-## Getting Started
+## Getting started
 
-Node.js 24 is required. Next.js 16 needs Node.js 20.9 or newer, and Vercel only accepts Node.js 22 or 24 for new deployments.
+Node.js 24 is required.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Allow camera access when you start a booth.
+Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browsers only offer the camera on `localhost` or over https, so testing on a phone needs an https address.
 
-## Scripts
+- `npm run dev`: development server
+- `npm run build`: production build
+- `npm run start`: serve the production build
+- `npm run lint`: ESLint
 
-- `npm run dev` — start the development server
-- `npm run build` — build for production
-- `npm run start` — run the production server
-- `npm run lint` — run ESLint
+`dev` and `build` first run `scripts/copy-mediapipe.mjs`, which copies the MediaPipe runtime from `node_modules` to `public/mediapipe/wasm`. That folder is not committed. Calling `next build` directly on a fresh checkout skips the copy, and the backdrops then fall back to the plain room.
 
-## How It Works
+## How it works
 
-1. Start the booth from the home page.
-2. Choose a strip layout.
-3. Capture each photo. A countdown records a burst, and the last frame is the still.
-4. Add stickers and a border color.
-5. Export PNG, JPG, or GIF. GIF export replays the burst and can take a few seconds.
+- **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match.
+- **One print renderer.** `renderPrint` draws the editor preview, the PNG, the JPG and every GIF frame.
+- **Filters are pixel maths.** Safari does not reliably support `ctx.filter`, so nothing uses it.
+- **Backdrops are optional.** If the person model fails to load or runs too slowly, the booth says so and keeps shooting with the real room behind the visitor.
+- **Art is drawn in code.** Booths, prints on the wall, visitors, frames and stickers are canvas or SVG. The only image files are the two pixel cats.
 
-## Project Structure
+## Project structure
 
 ```text
-src/
-  app/
-    page.tsx            # Landing page
-    booth/page.tsx      # Layout, camera, and editor flow
-    layout.tsx          # Shared navbar and footer
-  components/
-    Camera.tsx          # Webcam capture
-    LayoutSelector.tsx  # Strip layout picker
-    PhotoEditor.tsx     # Stickers, borders, and export
-  context/
-    NavbarContext.tsx   # Booth step indicator in the navbar
-public/
-  gif.worker.js         # Worker used by GIF export
+scripts/copy-mediapipe.mjs   Copies the MediaPipe runtime into public/
+public/mediapipe/            Person model and its licence
+public/stickers/             The shop cat
+src/app/                     Entrance page, booth page, global styles
+src/components/ShopWall.tsx  The wall of prints on the entrance
+src/components/booth/        One component per step, held together by Visit.tsx
+src/lib/
+  booths.ts                  Booth list, backdrops and booth interiors
+  characters.ts, samples.ts  Drawn visitors for the sample prints
+  camera.ts                  Opening the camera, and its error messages
+  segmenter.ts, studio.ts    Person cut-out and live picture
+  layouts.ts, finishes.ts    Print geometry and frame finishes
+  filters.ts, stickers.ts    Tones and sticker art
+  print.ts                   The print renderer
+  export.ts, gif.worker.ts   PNG, JPG, GIF and the share sheet
+  sound.ts                   Synthesised booth sounds
 ```
+
+## Third-party parts
+
+| Part | Used for | Licence |
+|---|---|---|
+| [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 0.10.35 | Running the person model in the browser | Apache-2.0 |
+| [MediaPipe Selfie Segmenter (square)](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square), `public/mediapipe/selfie_segmenter.tflite` | Finding the person | Apache-2.0 |
+| [gifenc](https://github.com/mattdesl/gifenc) | GIF encoding | MIT |
+| Gothic A1, Gaegu, Sacramento | Type, downloaded at build time and served from this site | SIL OFL 1.1 |
+
+**Keep `@mediapipe/tasks-vision` pinned to 0.10.35.** From version 1.0.0 the package reports usage metrics to Google. The version used here has no such code. As a second guard, `next.config.ts` sends a Content Security Policy that only lets pages connect to this site.
 
 ## Deploying to Vercel
 
-This app deploys as a Next.js project. `package.json` sets `engines.node` to `24.x`, and `.node-version` is `24`.
+The connected GitHub repository deploys to [https://ourphotobooth.vercel.app](https://ourphotobooth.vercel.app). `package.json` sets `engines.node` to `24.x`, and `.node-version` is `24`.
 
-That pin matters because this project was created while Node.js 20 was a valid Vercel runtime. On October 1, 2026 Vercel disabled Node.js 20 for new builds. The existing production deployment keeps serving, but a new deployment is rejected while the project is still set to 20.x. `engines.node` tells the build to use 24.x. If Vercel still fails before install with `Node.js Version "20.x" is discontinued`, open the project settings, go to Build and Deployment, and set Node.js Version to 24.x. That setting chooses the build image.
-
-Pushing to the connected GitHub repository creates the deployment. Production is [https://ourphotobooth.vercel.app](https://ourphotobooth.vercel.app).
-
-GIF export loads `/gif.worker.js` from `public/`. Keep that file in place when deploying.
+If a build stops with `Node.js Version "20.x" is discontinued`, open the project settings, go to Build and Deployment, and set Node.js Version to 24.x. That setting chooses the build image.
