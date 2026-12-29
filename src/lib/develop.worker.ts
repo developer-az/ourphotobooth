@@ -41,7 +41,13 @@ const ROUGH = 256;
 env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1)) : 1;
 let session: Promise<InferenceSession> | null = null;
 const model = () => {
-  session ??= InferenceSession.create(new URL("/matte/modnet.onnx", self.location.origin).href, { executionProviders: ["wasm"] });
+  // The still and GIF workers can have separate lifetimes. Reuse the bytes across both and later visits.
+  session ??= (async () => {
+    const url = new URL("/matte/modnet.onnx?v=25f165da9bfd", self.location.origin);
+    const response = await fetch(url, { cache: "force-cache" });
+    if (!response.ok) throw new Error("Fine matte unavailable");
+    return InferenceSession.create(await response.arrayBuffer(), { executionProviders: ["wasm"] });
+  })();
   return session;
 };
 

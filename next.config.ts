@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/matte/modnet.onnx",
+        has: [{ type: "query", key: "v", value: "25f165da9bfd" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/:path*",
         // The site never uploads a picture. These rules back that up: the browser
         // refuses requests, images, media and forms that point to another site.
