@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FIRST_LOOK, roomFile, type RoomId } from "@/lib/rooms";
+import { roomFile, type RoomId } from "@/lib/rooms";
+import openings from "@/lib/rooms/openings.json";
 import { allowTilt, openSphere, type Sphere } from "@/lib/sphere";
 import styles from "./RoomView.module.css";
+
+// Same order as the layout overrides in BoothStep.module.css.
+const landscape = "(max-height: 520px) and (orientation: landscape)";
+const portrait = "(max-width: 900px)";
 
 /** Stand inside the booth and look around. Without WebGL, or until the room has loaded, a still picture shows the same view. */
 export default function RoomView({ id, name }: { id: RoomId; name: string }) {
@@ -36,7 +41,10 @@ export default function RoomView({ id, name }: { id: RoomId; name: string }) {
 
   useEffect(() => {
     const stop = new AbortController();
-    sphere.current?.show({ large: roomFile(id, "sphere"), small: roomFile(id, "sphere-small") }, FIRST_LOOK[id], stop.signal)
+    const sideways = matchMedia(landscape);
+    const narrow = matchMedia(portrait);
+    const look = () => openings[id][sideways.matches ? "landscape" : narrow.matches ? "portrait" : "desktop"];
+    sphere.current?.show({ large: roomFile(id, "sphere"), small: roomFile(id, "sphere-small") }, look, stop.signal)
       .then(() => {
         if (!stop.signal.aborted) setShown(id);
       })
@@ -55,8 +63,11 @@ export default function RoomView({ id, name }: { id: RoomId; name: string }) {
 
   return (
     <div className={styles.view}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- Already the right size and format. */}
-      <img src={roomFile(id, "still")} alt={ready ? "" : `Inside the ${name} booth`} className={styles.still} />
+      <picture>
+        <source media={landscape} srcSet={roomFile(id, "still-landscape")} />
+        <source media={portrait} srcSet={roomFile(id, "still-portrait")} />
+        <img src={roomFile(id, "still")} alt={ready ? "" : `Inside the ${name} booth`} className={styles.still} />
+      </picture>
       <div ref={holder} />
       {ready && (tilt === "offer" ? (
         <button type="button" className={styles.hint} onClick={async () => {

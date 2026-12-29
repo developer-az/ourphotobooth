@@ -15,12 +15,7 @@ export type RoomId = Exclude<BoothId, "own">;
 
 const MEASURED = { sky, navy, red, elevator };
 
-/** Where the 360 degree view starts, in degrees to the right of the camera and up. `web.sh` makes the still for the same look. */
-export const FIRST_LOOK: Record<RoomId, [yaw: number, pitch: number]> = {
-  sky: [148, -4], navy: [165, -4], red: [176, -4], elevator: [160, -4],
-};
-
-export const roomFile = (id: RoomId, name: "still" | "wall" | "sphere" | "sphere-small" | "backdrop" | "depth") => `/rooms/${id}/${name}.webp`;
+export const roomFile = (id: RoomId, name: "still" | "still-portrait" | "still-landscape" | "wall" | "sphere" | "sphere-small" | "backdrop" | "depth") => `/rooms/${id}/${name}.webp`;
 
 export async function loadPicture(url: string, signal?: AbortSignal) {
   const answer = await fetch(url, { signal });

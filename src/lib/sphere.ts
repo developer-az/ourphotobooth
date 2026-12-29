@@ -1,4 +1,5 @@
 import { loadPicture } from "./rooms";
+import { fov as VIEW } from "./rooms/openings.json";
 
 const VERTEX = "attribute vec2 p; varying vec2 v; void main(){ v = p; gl_Position = vec4(p, 0., 1.); }";
 const FRAGMENT = `precision highp float; varying vec2 v; uniform sampler2D t; uniform vec2 look; uniform vec2 lens;
@@ -10,8 +11,6 @@ void main(){
   gl_FragColor = texture2D(t, vec2(fract(lon / 6.2831853 + .5), .5 - asin(clamp(d.y, -1., 1.)) / 3.14159265));
 }`;
 
-/** Field of view along the longer side, in degrees. The still pictures are square with the same view, so nothing jumps. */
-const VIEW = 78;
 const RADIANS = Math.PI / 180;
 
 /** Which way the back of a phone points, from what its sensors say. */
@@ -31,7 +30,7 @@ export async function allowTilt() {
 
 export interface Sphere {
   /** Shows a room and starts at this look, in degrees. Rejects if its picture does not load. */
-  show(files: { large: string; small: string }, look: [number, number], signal: AbortSignal): Promise<void>;
+  show(files: { large: string; small: string }, look: () => number[], signal: AbortSignal): Promise<void>;
   tilt(on: boolean): void;
   close(): void;
 }
@@ -72,10 +71,23 @@ export function openSphere(canvas: HTMLCanvasElement, onMove: () => void, onLost
   let filled = false;
   let queued = 0;
   let before = 0;
+  let visible = false;
+  let opening: (() => number[]) | null = null;
+  let elapsed = 0;
+  const duration = 9000;
+  const takeOver = () => { opening = null; };
 
   const draw = (now: number) => {
     queued = 0;
     if (!filled) return;
+    const drifting = opening && visible && !document.hidden && !calm.matches && elapsed < duration;
+    if (opening) {
+      const [right, up] = opening();
+      if (drifting) elapsed = Math.min(duration, elapsed + Math.max(0, Math.min(80, now - before)));
+      // Ease six degrees to the left, then let the GPU rest.
+      yaw = (right - 3 * (1 - Math.cos(Math.PI * elapsed / duration))) * RADIANS;
+      pitch = up * RADIANS;
+    }
     if (!drag && (speed[0] || speed[1])) {
       // Glides on after a flick, equally far on slow and fast screens.
       const frames = Math.min(4, (now - before) / 16.7);
@@ -96,15 +108,26 @@ export function openSphere(canvas: HTMLCanvasElement, onMove: () => void, onLost
     gl.uniform2f(lens, (tall * w) / h, tall);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     canvas.dataset.look = `${yaw.toFixed(3)} ${pitch.toFixed(3)}`;
-    if (!drag && (speed[0] || speed[1])) ask();
+    if (drifting || (!drag && (speed[0] || speed[1]))) ask();
   };
   const ask = () => {
-    if (queued) return;
-    if (!speed[0] && !speed[1]) before = performance.now();
+    if (queued || !filled || !visible || document.hidden) return;
     queued = requestAnimationFrame(draw);
   };
 
+  const resume = () => {
+    before = performance.now();
+    ask();
+  };
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    resume();
+  });
+  visibility.observe(canvas);
+  document.addEventListener("visibilitychange", resume, { signal });
+  calm.addEventListener("change", resume, { signal });
   canvas.addEventListener("pointerdown", (event) => {
+    takeOver();
     if (drag || event.button) return;
     canvas.setPointerCapture(event.pointerId);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -134,6 +157,7 @@ export function openSphere(canvas: HTMLCanvasElement, onMove: () => void, onLost
   canvas.addEventListener("pointerup", drop, { signal });
   canvas.addEventListener("pointercancel", drop, { signal });
   canvas.addEventListener("keydown", (event) => {
+    takeOver();
     const step = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
@@ -151,6 +175,7 @@ export function openSphere(canvas: HTMLCanvasElement, onMove: () => void, onLost
 
   let tilting: AbortController | null = null;
   const tilt = (on: boolean) => {
+    if (on) takeOver();
     tilting?.abort();
     tilting = on ? new AbortController() : null;
     let last: number[] | null = null;
@@ -170,21 +195,29 @@ export function openSphere(canvas: HTMLCanvasElement, onMove: () => void, onLost
   return {
     async show(files, look, asked) {
       filled = false;
+      cancelAnimationFrame(queued);
+      queued = 0;
+      drag = null;
+      opening = look;
+      elapsed = 0;
+      speed = [0, 0];
+      [yaw, pitch] = look().map((v) => v * RADIANS);
       const large = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 6144 && Math.max(screen.width, screen.height) > 1000;
       const picture = await loadPicture(large ? files.large : files.small, asked);
       if (asked.aborted || signal.aborted) return picture.close();
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
       picture.close();
-      [yaw, pitch] = look.map((v) => v * RADIANS);
-      speed = [0, 0];
       filled = true;
-      draw(performance.now());
+      before = performance.now();
+      draw(before);
+      if (tilting) takeOver();
     },
     tilt,
     close() {
       stop.abort();
       tilt(false);
       sizes.disconnect();
+      visibility.disconnect();
       cancelAnimationFrame(queued);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },

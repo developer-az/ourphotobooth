@@ -10,7 +10,7 @@ Run one step at a time with `blender -b --factory-startup --disable-autoexec -P 
 5. `mock.py`: a cut-out stood in the room using only the exported light. `render.py ... with01` is the true answer to compare it with.
 6. `web.sh`: the files in `public/rooms/ROOM` and `src/lib/rooms/ROOM.json`. Needs `cwebp` and `ffmpeg`.
 
-Final sizes: booth 2560 at 512 samples, sphere 6144 at 288. Opening angles for `web.sh`: sky 148, navy 165, red 176, elevator 160, each at -4.
+Final sizes: booth 2560 at 512 samples, sphere 6144 at 288. `web.sh` and the viewer share `src/lib/rooms/openings.json`: field of view and each layout's [yaw, pitch] in degrees, positive right and up.
 
 `ROOM_ASSETS` holds the downloads (`acg/NAME`, `ph/NAME`), `ROOM_PEOPLE` the avatars. None of them are in this repository.
 
