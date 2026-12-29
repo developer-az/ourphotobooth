@@ -14,7 +14,7 @@ const PRINTS: [LayoutId, BoothId, FinishId, boolean?][] = [
   ["card4", "sky", "white"], ["strip4", "navy", "navy"], ["card4", "red", "black"], ["card4", "elevator", "steel"],
   ["strip4", "sky", "white"], ["card4", "navy", "white"], ["strip3", "red", "red"], ["card4", "own", "black", true],
   ["card6", "sky", "sky"], ["strip4", "navy", "black", true], ["card4", "navy", "navy"], ["strip4", "elevator", "steel"],
-  ["card4", "sky", "stars"], ["card6", "red", "white"], ["strip3", "sky", "cream"], ["card4", "elevator", "black", true],
+  ["card4", "sky", "stars"], ["card6", "red", "white"], ["strip3", "sky", "cream"], ["card4", "elevator", "black", true], ["card4", "sky", "white"],
 ];
 const TAPES = ["rgba(250,248,240,.78)", "rgba(168,196,224,.75)", "rgba(36,40,46,.72)", "rgba(206,62,66,.72)", "rgba(250,248,240,.78)"];
 
@@ -148,7 +148,6 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
 
   useEffect(() => {
     const canvas = ref.current!;
-    const art = new Map<number, HTMLCanvasElement>();
     let last = "";
     let live = true;
 
@@ -172,12 +171,12 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
       const card = w < 700 ? 52 : Math.min(92, w * 0.058);
       const rand = seeded(20);
       let n = 0;
-      let row = 0;
-      for (let y = card * 0.45; y < top - card * 0.3; y += card * 1.56, row++) {
+      let hung = 0;
+      for (let y = card * 0.45; y < top - card * 0.3; y += card * 1.56) {
         let x = -card * (0.2 + rand() * 0.5);
         while (x < w + card * 0.5) {
-          const index = (n * 7 + row * 3) % PRINTS.length;
-          const [layoutId, booth, finish, mono] = PRINTS[index];
+          // Every place on the wall gets its own print: another party, another booth and frame.
+          const [layoutId, booth, finish, mono] = PRINTS[(n * 7) % PRINTS.length];
           const strip = LAYOUTS[layoutId].width === 600;
           const pw = card * (strip ? 0.5 : 1) * (0.92 + rand() * 0.14);
           const sideways = !strip && rand() > 0.9;
@@ -191,8 +190,9 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
           const dy = (cy - my) / (mirror.height / 2 + pw * 0.6);
           if (Math.abs(dx) ** 3 + Math.abs(dy) ** 3 < 1) continue;
           if (cy + pw * 0.75 > top - 4) continue;
-          if (!art.has(index)) art.set(index, samplePrint(LAYOUTS[layoutId], booth, finish, (card * 1.05 * ratio) / 1200, index));
-          hang(ctx, art.get(index)!, cx, cy, pw, turn, !!mono, TAPES[n % TAPES.length], rand);
+          const art = samplePrint(LAYOUTS[layoutId], booth, finish, (card * 1.05 * ratio) / 1200, hung++);
+          hang(ctx, art, cx, cy, pw, turn, !!mono, TAPES[n % TAPES.length], rand);
+          art.width = art.height = 0;
         }
       }
       paintCounter(ctx, w, h, top);
@@ -210,7 +210,6 @@ export default function ShopWall({ mirrorId }: { mirrorId: string }) {
     return () => {
       live = false;
       observer.disconnect();
-      for (const used of art.values()) used.width = used.height = 0;
     };
   }, [mirrorId]);
 
