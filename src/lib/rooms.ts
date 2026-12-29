@@ -1,4 +1,5 @@
 import type { BoothId } from "./booths";
+import { download } from "./download";
 import { measuredLight, type MeasuredRoom, type RoomLight, type Scene } from "./light";
 import { context, makeCanvas } from "./random";
 import elevator from "./rooms/elevator.json";
@@ -18,9 +19,7 @@ const MEASURED = { sky, navy, red, elevator };
 export const roomFile = (id: RoomId, name: "still" | "still-portrait" | "still-landscape" | "wall" | "sphere" | "sphere-small" | "backdrop" | "depth") => `/rooms/${id}/${name}.webp`;
 
 export async function loadPicture(url: string, signal?: AbortSignal) {
-  const answer = await fetch(url, { signal, priority: url.includes("/sphere") ? "low" : "auto" });
-  if (!answer.ok) throw new Error(`${url} did not load`);
-  return createImageBitmap(await answer.blob());
+  return createImageBitmap(await download(url, { signal, priority: url.includes("/sphere") ? "low" : "auto" }));
 }
 
 const walls = new Map<RoomId, Promise<ImageBitmap>>();

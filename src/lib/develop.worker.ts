@@ -4,6 +4,7 @@ import { standBoth, type Deep, type Head } from "./depth";
 import { boxMean } from "./filters";
 import type { Reading, Scene } from "./light";
 import { agreesWithLive, usableMatte } from "./matte";
+import { download } from "./download";
 
 /** One plain camera frame. `rough` is the live view's mask of it, or null where no cut-out ran. */
 export interface Take {
@@ -48,8 +49,7 @@ const model = () => {
     const cache = await self.caches?.open("booth-models").catch(() => undefined);
     const saved = await cache?.match(url).catch(() => undefined);
     if (saved) return InferenceSession.create(await saved.arrayBuffer(), { executionProviders: ["wasm"] });
-    const response = await fetch(url, { cache: "force-cache" });
-    if (!response.ok) throw new Error("Fine matte unavailable");
+    const response = await download(url.href, { cache: "force-cache" });
     const bytes = await response.arrayBuffer();
     const net = await InferenceSession.create(bytes, { executionProviders: ["wasm"] });
     await cache?.put(url, new Response(bytes)).catch(() => {});
