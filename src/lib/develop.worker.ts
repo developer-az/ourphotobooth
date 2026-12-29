@@ -22,7 +22,8 @@ export interface DevelopJob {
   quick: boolean;
 }
 
-export type DevelopOrder = { scene: Scene } | DevelopJob;
+/** "warm" loads the model ahead of the first photo. */
+export type DevelopOrder = "warm" | { scene: Scene } | DevelopJob;
 export type DevelopReply = { id: number; picture: ArrayBuffer; time: number } | { problem: "model" } | { problem: "job"; id: number };
 
 const scope = self as unknown as {
@@ -95,6 +96,28 @@ function roomFromBorder(alpha: Float32Array, w: number, h: number) {
   return open;
 }
 
+/** Clears small scraps that float on their own. A hand reaching in from the side is far larger. */
+function dropCrumbs(alpha: Float32Array, w: number, h: number) {
+  const seen = new Uint8Array(w * h);
+  const piece = new Int32Array(w * h);
+  for (let start = 0; start < alpha.length; start++) {
+    if (seen[start] || alpha[start] < 0.06) continue;
+    let count = 0;
+    piece[count++] = start;
+    seen[start] = 1;
+    for (let at = 0; at < count; at++) {
+      const i = piece[at];
+      const x = i % w;
+      for (const next of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (next < 0 || next >= alpha.length || seen[next] || alpha[next] < 0.06) continue;
+        seen[next] = 1;
+        piece[count++] = next;
+      }
+    }
+    if (count < alpha.length * 0.004) for (let at = 0; at < count; at++) alpha[piece[at]] = 0;
+  }
+}
+
 /**
  * White clothes in front of a white wall: the model takes pieces of wall for
  * clothes. A piece the live mask never saw goes if it has the colour of the
@@ -157,7 +180,23 @@ async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, 
   for (let y = Math.floor(h * 0.6); y < h; y++) {
     const low = Math.min(1, (y / h - 0.6) / 0.15);
     for (let i = y * w; i < (y + 1) * w; i++) alpha[i] = Math.max(alpha[i], Math.min(1, Math.max(0, (likely[i] - 0.6) * 4)) * low);
+    // A narrow gap between two pieces of the same clothes, where the live mask at least suspects a person.
+    if (y < h * 0.75) continue;
+    for (let x = 1, from = -1, guess = 0; x < w; x++) {
+      const i = y * w + x;
+      if (alpha[i] < 0.9) {
+        if (alpha[i - 1] >= 0.9) {
+          from = i;
+          guess = 0;
+        }
+        guess += likely[i];
+      } else if (from >= 0) {
+        if (i - from < w * 0.2 && guess > (i - from) * 0.25) alpha.fill(1, from, i);
+        from = -1;
+      }
+    }
   }
+  dropCrumbs(alpha, w, h);
   return alpha;
 }
 
@@ -185,6 +224,8 @@ function calm(alpha: Float32Array, { data, width: w, height: h }: Picture, roll:
 const scenes: Scene[] = [];
 
 async function develop({ id, roll, picture, width, height, rough, reading, quick }: DevelopJob) {
+  // Loading the model says nothing about how fast this device is.
+  if (!quick) await model().catch(() => {});
   const started = performance.now();
   const scene = scenes.find((item) => item.width === width && item.height === height);
   if (!scene) throw new Error("No backdrop for this size");
@@ -206,6 +247,10 @@ async function develop({ id, roll, picture, width, height, rough, reading, quick
 // The runtime takes one picture at a time.
 let queue: Promise<unknown> = Promise.resolve();
 scope.onmessage = ({ data }) => {
+  if (data === "warm") {
+    model().catch(() => {});
+    return;
+  }
   if ("scene" in data) {
     const { width, height } = data.scene;
     const at = scenes.findIndex((item) => item.width === width && item.height === height);
