@@ -317,7 +317,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
 
   return (
     <div className={styles.booth} data-booth={booth}>
-      <h1 ref={title} tabIndex={-1} className="visuallyHidden">Shoot in the {info.name} booth</h1>
+      <h1 ref={title} tabIndex={-1} className="visuallyHidden">{booth === "own" ? "Shoot in your own room" : `Shoot in the ${info.name} booth`}</h1>
       <div className={styles.set}>
         <div className={styles.lamp} aria-hidden="true" />
         <div className={styles.monitor} style={{ "--ratio": cellW / cellH } as React.CSSProperties}>
