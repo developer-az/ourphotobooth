@@ -164,6 +164,18 @@ function dropWall(found: Float32Array, live: Float32Array, full: Picture) {
   for (let i = 0; i < found.length; i++) found[i] *= 1 - drop[i];
 }
 
+/** Whether a gap in a row has the colour of what is on both sides of it. Between an arm and a waist the room shows through. */
+function sameCloth(data: Uint8ClampedArray, from: number, to: number) {
+  const mean = (a: number, b: number) => [0, 1, 2].map((c) => {
+    let sum = 0;
+    for (let i = a; i < b; i++) sum += data[i * 4 + c];
+    return sum / (b - a);
+  });
+  const gap = mean(from, to);
+  const far = (side: number[]) => side.reduce((sum, v, c) => sum + Math.abs(v - gap[c]), 0);
+  return far(mean(Math.max(0, from - 4), from)) < 75 && far(mean(to, to + 4)) < 75;
+}
+
 async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, noise }: Reading) {
   const { width: w, height: h } = full;
   // Where the live mask is sure of a person, and so is everything around it.
@@ -211,7 +223,7 @@ async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, 
         }
         guess += likely[i];
       } else if (from >= 0) {
-        if (i - from < w * 0.2 && guess > (i - from) * 0.25) alpha.fill(1, from, i);
+        if (i - from < w * 0.2 && guess > (i - from) * 0.25 && sameCloth(full.data, from, i)) alpha.fill(1, from, i);
         from = -1;
       }
     }

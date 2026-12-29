@@ -58,9 +58,9 @@ export class Darkroom {
     if (booth === "own") return null;
     const room = await loadRoom(booth);
     if (visit !== this.visits) return null;
-    const cut = (share: number) => sceneOf(room, Math.round(w * share), Math.round(h * share));
-    const full = cut(1);
-    this.scenes = moving === 1 ? [full] : [full, cut(moving)];
+    const full = sceneOf(room, Math.round(w), Math.round(h));
+    // Rounded from the rounded photo, as the studio does. One pixel off, and the frames find no room.
+    this.scenes = moving === 1 ? [full] : [full, sceneOf(room, Math.round(full.width * moving), Math.round(full.height * moving))];
     for (const scene of this.scenes) this.send({ scene });
     return { full, half: sceneOf(room, Math.floor(full.width / 2), Math.floor(full.height / 2)) };
   }
