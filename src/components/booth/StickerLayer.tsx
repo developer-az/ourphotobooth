@@ -154,7 +154,8 @@ export default function StickerLayer({ layout, stickers, selected, onSelect, onC
     }
     hold.current = null;
     setResting(null);
-    if (held.mode === "paper") onSelect(null);
+    // A tap lets go of the sticker. A swipe that turned into scrolling does not.
+    if (held.mode === "paper" && event.type !== "pointercancel") onSelect(null);
   };
 
   const keys = (sticker: PlacedSticker) => (event: React.KeyboardEvent) => {
@@ -193,6 +194,7 @@ export default function StickerLayer({ layout, stickers, selected, onSelect, onC
 
   return (
     <div ref={area} className={styles.layer} role="group" aria-label="Stickers on your print" tabIndex={-1}>
+      <div className={`${styles.paper} ${styles.beside}`} data-on={active ? true : undefined} onPointerDown={(event) => press(event, "paper", active)} {...follow} />
       <div className={styles.paper} data-on={active ? true : undefined} onPointerDown={(event) => press(event, "paper", active)} {...follow} />
       {stickers.map((sticker) => {
         const box = stickerBox(sticker);

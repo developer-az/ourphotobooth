@@ -7,7 +7,7 @@ import { isStrip, type Layout } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
 import { context, makeCanvas } from "@/lib/random";
 import { developed, toCanvas, type Shot } from "@/lib/shots";
-import { freeSpot, STICKERS, stickerScale } from "@/lib/stickers";
+import { freeSpot, stickerBox, STICKERS, stickerScale, type PlacedSticker } from "@/lib/stickers";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
 import StickerArt from "./StickerArt";
@@ -42,6 +42,7 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
 }) {
   const [tool, setTool] = useState<ToolId>("tone");
   const [selected, setSelected] = useState<number | null>(null);
+  const table = useRef<HTMLElement>(null);
   const nextKey = useRef(design.stickers.reduce((max, sticker) => Math.max(max, sticker.key), 0) + 1);
   const { filter } = design;
   const ids = shots.map((shot) => shot.id).join();
@@ -56,18 +57,34 @@ export default function DecorateStep({ layout, shots, design, onDesign, date, on
 
   const set = (change: Partial<Design>) => onDesign({ ...design, ...change });
 
+  /** On a sideways phone the strip scrolls in its table, and a new sticker may land outside the visible part. */
+  const reveal = (sticker: PlacedSticker) => {
+    const view = table.current!;
+    if (getComputedStyle(view).overflowY !== "auto") return;
+    const print = view.querySelector("canvas")!.getBoundingClientRect();
+    const scale = print.height / layout.height;
+    const middle = print.top - view.getBoundingClientRect().top + sticker.y * scale;
+    // Half the sticker, and the handle that hangs off its corner.
+    const reach = (stickerBox(sticker).h * scale) / 2 + 44;
+    if (middle - reach >= 0 && middle + reach <= view.clientHeight) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    view.scrollBy({ top: middle - view.clientHeight / 2, behavior: still ? "auto" : "smooth" });
+  };
+
   const addSticker = (id: string, size: number) => {
     const key = nextKey.current++;
     const placed = size * stickerScale(layout);
     const spot = freeSpot(layout, id, placed, design.stickers, shots.map((shot) => shot.person));
-    set({ stickers: [...design.stickers, { key, id, size: placed, turn: 0, ...spot }] });
+    const sticker = { key, id, size: placed, turn: 0, ...spot };
+    set({ stickers: [...design.stickers, sticker] });
     setSelected(key);
+    reveal(sticker);
   };
 
   return (
     <div className={styles.page} data-strip={isStrip(layout) || undefined}>
       <h1 tabIndex={-1} className="visuallyHidden">Decorate your print</h1>
-      <section className={styles.table} onPointerDown={() => setSelected(null)}>
+      <section ref={table} className={styles.table} onPointerDown={() => setSelected(null)}>
         <div className={styles.print} style={{ "--ratio": layout.width / layout.height } as React.CSSProperties}>
           <PrintCanvas layout={layout} design={design} photos={photos} date={date} label="Your print" />
           <StickerLayer layout={layout} stickers={design.stickers} selected={selected} onSelect={setSelected}
