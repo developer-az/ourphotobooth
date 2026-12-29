@@ -1,4 +1,4 @@
-/** Reject flat or invalid confidence maps. Above 98% foreground require a visible border or corner gap and continuity; above 99.5% there is too little background to trust. */
+/** Reject flat or invalid confidence maps. An empty one is fine: nobody is there, and none of the room shows. Above 98% foreground require a visible border or corner gap and continuity; above 99.5% there is too little background to trust. */
 export function usableMatte(mask: Float32Array, width: number, height: number, previous?: Float32Array | null) {
   if (mask.length !== width * height) return false;
   let low = 1, high = 0, room = 0;
@@ -8,6 +8,7 @@ export function usableMatte(mask: Float32Array, width: number, height: number, p
     high = Math.max(high, v);
     if (v < 0.5) room++;
   }
+  if (high < 0.05) return true;
   if (high - low < 0.05 || room < mask.length * 0.005) return false;
   if (room >= mask.length * 0.02) return true;
 

@@ -1,6 +1,7 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import { followEdges, liftOut, quickEdge, resize, shrinkPicture, type Picture } from "./cutout";
 import { standBoth, type Deep, type Head } from "./depth";
+import { download } from "./download";
 import { boxMean } from "./filters";
 import type { Reading, Scene } from "./light";
 import { agreesWithLive, usableMatte } from "./matte";
@@ -40,14 +41,20 @@ const ROUGH = 256;
 
 // Several threads need cross-origin isolation, which this site asks for. Browsers without it get one.
 env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1)) : 1;
+// What is left after the downloads below is short. Without a limit, a stalled piece would hold up the GIF for good.
+env.wasm.initTimeout = 30_000;
 let session: Promise<InferenceSession> | null = null;
 let supply: (bytes: ArrayBuffer | null) => void;
 const model = () => {
-  session ??= new Promise<ArrayBuffer | null>((resolve) => {
-    supply = resolve;
-    scope.postMessage("model");
-  }).then((bytes) => {
+  session ??= Promise.all([
+    new Promise<ArrayBuffer | null>((resolve) => {
+      supply = resolve;
+      scope.postMessage("model");
+    }),
+    download(new URL("onnxruntime-web/ort-wasm-simd-threaded.wasm", import.meta.url).href).then((file) => file.arrayBuffer()),
+  ]).then(([bytes, runtime]) => {
     if (!bytes) throw new Error("Fine matte unavailable");
+    env.wasm.wasmBinary = runtime;
     return InferenceSession.create(bytes, { executionProviders: ["wasm"] });
   });
   return session;
@@ -78,7 +85,8 @@ async function matte({ data, width: w, height: h }: Picture, { smooth, area, bla
   const net = await model();
   const result = await net.run({ [net.inputNames[0]]: new Tensor("float32", input, [1, 3, mh, mw]) });
   const mask = result[net.outputNames[0]].data as Float32Array;
-  return usableMatte(mask, mw, mh) ? resize(mask, mw, mh, w, h) : null;
+  // Finding nobody at all is left to the live mask.
+  return usableMatte(mask, mw, mh) && mask.some((v) => v >= 0.05) ? resize(mask, mw, mh, w, h) : null;
 }
 
 /** Marks the room that can be reached from the picture's border without crossing the visitor. */

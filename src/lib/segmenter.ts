@@ -11,13 +11,15 @@ export function loadSegmenter(progress: (kb: number) => void) {
   pending ??= (async () => {
     const { FilesetResolver, ImageSegmenter } = await import("@mediapipe/tasks-vision");
     const files = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
-    const [runtime, model] = await Promise.all([
+    const [loader, runtime, model] = await Promise.all([
+      download(files.wasmLoaderPath),
       download(files.wasmBinaryPath, {}, progress),
       download("/mediapipe/selfie_segmenter.tflite"),
     ]);
+    const wasmLoaderPath = URL.createObjectURL(loader);
     const wasmBinaryPath = URL.createObjectURL(runtime);
     try {
-      return await ImageSegmenter.createFromOptions({ ...files, wasmBinaryPath }, {
+      return await ImageSegmenter.createFromOptions({ wasmLoaderPath, wasmBinaryPath }, {
         // The CPU path costs about the same as the GPU one for this small model
         // and behaves the same on every phone.
         baseOptions: { modelAssetBuffer: new Uint8Array(await model.arrayBuffer()), delegate: "CPU" },
@@ -26,6 +28,7 @@ export function loadSegmenter(progress: (kb: number) => void) {
         outputConfidenceMasks: true,
       });
     } finally {
+      URL.revokeObjectURL(wasmLoaderPath);
       URL.revokeObjectURL(wasmBinaryPath);
     }
   })();

@@ -22,6 +22,8 @@ type Cutout = "none" | "loading" | "on" | "failed";
 const REVIEW = 900;
 /** How long the last cuts may take to develop before the visit goes on without them. */
 const DEVELOP_LIMIT = 8_000;
+/** How long the backdrop may fail, as when a face fills the lens, before the shoot pauses. Nothing is taken meanwhile. */
+const MISS_LIMIT = 2_000;
 const MOTION_EVERY = 110;
 const MOTION_KEEP = 10;
 const TIMERS = [3, 5, 8];
@@ -121,6 +123,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
     let cutting: ImageSegmenter | null = null;
     let ready = booth === "own";
     let nextRender = 0;
+    /** When the backdrop started to fail, or 0 while it works. */
     let missed = 0;
     let frame = 0;
     let lastTime = -1;
@@ -209,6 +212,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
       }
       if (!live.current) {
         lastTime = -1;
+        missed = 0;
         motion = [];
         return;
       }
@@ -218,7 +222,8 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
         try {
           studio.mirrored = mirrored.current;
           if (!studio.render(view, cutting)) {
-            if (++missed >= 3) fail();
+            missed ||= now;
+            if (now - missed > MISS_LIMIT) fail();
             return;
           }
           missed = 0;
@@ -254,6 +259,7 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
 
     // A hidden tab stops drawing. Start the current countdown again on return.
     const back = () => {
+      if (missed) missed = performance.now();
       if (document.visibilityState === "visible" && run.on) {
         run.deadline = performance.now() + run.wait;
         motion = [];
