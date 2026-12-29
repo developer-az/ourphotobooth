@@ -133,7 +133,8 @@ export default function ShootStep({ darkroom, booth, layout, shots, onShots, onD
 
   useEffect(() => {
     backing.current = cutout;
-  }, [cutout]);
+    if (cutout === "on") darkroom.warm();
+  }, [cutout, darkroom]);
 
   const needed = layout.shots;
   const { w: cellW, h: cellH } = layout.cells[0];

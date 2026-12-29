@@ -11,12 +11,12 @@ Everything happens on the visitor's device. Camera pictures are never uploaded, 
 3. **Frame.** 2×2 card (4 cuts), long strip (4), 3-cut strip, or 6-cut card.
 4. **Shoot.** A live view with the backdrop already behind you, mirrored if the camera faces you. A 3, 5 or 8 second timer on the display next to the picture, flash and shutter sound. The booth takes 8 cuts for a 4-cut frame, 6 for the 3-cut strip and 10 for the 6-cut card. "Take it now" works like the corded remote. "Stop" pauses the shoot and keeps the cuts, and so does losing the camera.
 5. **Pick.** Tap cuts in print order. Tap two places on the print to swap them. Retake everything, or keep your picks and retake the rest.
-6. **Decorate.** Tone filters, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
+6. **Decorate.** Tone filters, a flip that turns the photos the other way round so writing on clothes can be read, frame finishes (including brushed steel), stickers, a caption, the date and a QR code to this site.
 7. **Print.** The print comes out of the slot. Save it as PNG, JPG or GIF. Strips can also be saved as two on a 4 × 6 inch sheet, and the preview shows that sheet when you choose it. Phones use the share sheet, so prints can go straight to Photos.
 
 The browser's Back button goes one step back. Once there is a cut, leaving the visit asks first, because the photos only exist on that page.
 
-Print sizes are 1200 × 1800 px for cards and 600 × 1800 px for strips (300 dpi). GIFs are half that size.
+Print sizes are 1200 × 1800 px for cards and 600 × 1800 px for strips (300 dpi). GIFs are 600 pixels wide.
 
 ## Getting started
 
@@ -38,10 +38,13 @@ Open [http://localhost:3000](http://localhost:3000) and allow the camera. Browse
 
 ## How it works
 
-- **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match. The finer edge, the tone and the frame come afterwards.
-- **Two cut-outs.** The live view uses a small, fast person model whose mask is only 256 pixels wide, so `cutout.ts` redraws its edge from the colours of the camera frame. Each photo is then finished in a worker by MODNet, a portrait matting model that sees hair and the gaps between fingers. It redraws the very same frame, so nothing moves. Both remove the room's colour from the edge.
-- **Finishing is optional too.** MODNet and its runtime are about 28 MB before compression and load after the live view starts. If they fail, or the last cuts take more than 8 seconds, those photos keep the live edge.
-- **Always rolling.** The booth keeps the last ten small frames, a little over a second. Each cut takes them along for the GIF, however early the remote is pressed.
+- **One picture path.** `Studio` draws the camera, the cut-out and the backdrop to one canvas the size of a print cell. That canvas is both the live view and the photo, so the crop and mirroring always match. The finer edge, the tone and the frame come afterwards. A slow device lights the live view at half size, never the photo.
+- **One light.** `light.ts` puts the visitor in the booth for the live view, the photos and every GIF frame. It reads the camera's haze, exposure, white balance and grain from the whole room, not from skin. Then it adds the wall's colour along the outline and on pale clothes, the lamp's direction, a shadow on the wall and matching grain. It changes colour and brightness only, never shapes. A room brings a picture and a `RoomLight`; the top of the file describes both. For a rendered room, `measuredLight` makes that from its `room.json`, and `behindVisitor` in `scene.ts` prepares the picture.
+- **Two cut-outs.** The live view uses a small, fast person model whose mask is only 256 pixels wide, so `cutout.ts` redraws its edge from the colours of the camera frame. MODNet, a portrait matting model that sees hair and the gaps between fingers, then redraws the edge of the very same frames in a worker. The live mask checks the result, because MODNet can lose a head in a grainy picture or take a white wall for a white shirt.
+- **Every GIF frame gets the fine edge.** The booth always keeps the last ten small camera frames, a little over a second. `Darkroom` develops the ones that belong to picked cuts, in the background from the pick table on. Where nothing moves between two frames, the edge stays put too.
+- **Slow devices still get everything.** If the frames would take more than 45 seconds, the GIF uses every second one, and beyond 90 seconds the live edge. If MODNet does not load, or the last cuts take more than 8 seconds, the photos keep the live edge. MODNet and its runtime are about 28 MB before compression and load once the live view runs.
+- **GIFs.** One palette for the whole film, a fixed fine dither, and only pixels that really changed are drawn again. That keeps the wall still and the file small.
+- **Several threads.** `next.config.ts` asks for cross-origin isolation, so browsers can develop photos on up to four threads. This means pages cannot embed anything from another site.
 - **One print renderer.** `renderPrint` draws the editor preview, the PNG, the JPG and every GIF frame.
 - **Filters are pixel maths.** Safari does not reliably support `ctx.filter`, so nothing uses it.
 - **Backdrops are optional.** If the person model fails to load or runs too slowly, the booth says so and keeps shooting with the real room behind the visitor.
@@ -66,7 +69,9 @@ src/lib/
   camera.ts                  Opening the camera, and its error messages
   segmenter.ts, studio.ts    Live person model and live picture
   cutout.ts                  Edge and colour work for the cut-out
-  matte.ts, matte.worker.ts  Finishing each photo in the background
+  light.ts, scene.ts         The booth's light on the visitor, and the wall behind
+  darkroom.ts,
+  develop.worker.ts          Photos and GIF frames, developed in the background
   layouts.ts, finishes.ts    Print geometry and frame finishes
   filters.ts, stickers.ts    Tones and sticker art
   print.ts                   The print renderer

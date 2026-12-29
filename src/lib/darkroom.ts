@@ -58,6 +58,11 @@ export class Darkroom {
     return this.scenes[0];
   }
 
+  /** Loads the model, so the first photo does not have to wait for it. */
+  warm() {
+    this.send("warm");
+  }
+
   /** The shoot is over. */
   shut() {
     this.shooting = false;
@@ -74,7 +79,8 @@ export class Darkroom {
   private send(order: DevelopOrder) {
     if (this.broken) return;
     if (!this.worker) {
-      if ("scene" in order && !this.shooting) return;
+      const job = order !== "warm" && !("scene" in order);
+      if (!job && !this.shooting) return;
       this.worker = new Worker(new URL("./develop.worker.ts", import.meta.url));
       this.worker.onmessage = ({ data }: MessageEvent<DevelopReply>) => {
         if ("problem" in data) {
@@ -91,7 +97,7 @@ export class Darkroom {
         this.worker = null;
         for (const id of [...this.waiting.keys()]) this.settle(id, null);
       };
-      if (!("scene" in order)) for (const scene of this.scenes) this.worker.postMessage({ scene } satisfies DevelopOrder);
+      if (job) for (const scene of this.scenes) this.worker.postMessage({ scene } satisfies DevelopOrder);
     }
     this.worker.postMessage(order);
   }
