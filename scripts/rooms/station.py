@@ -143,10 +143,27 @@ def materials(cap):
     return m
 
 
+def finish(body, colour, trim=None):
+    enamel = plain("enamel", colour, 0.26, coat=0.4)
+    cap = steel("button cap", "y", 0.17, 0.62, wave=0, seed=6, smudge=0.7)
+    return dict(body=body, trim=trim or enamel, panel=enamel, cap=cap, colour=colour)
+
+
 def fit(shape_name, skin, down=False):
     """Builds the station into the room. `skin` brings the booth's own steel, paint or lacquer. Returns what `measure` needs."""
     s = SHAPES[shape_name]
     m = materials(skin["cap"])
+    if "colour" in skin:
+        if skin["colour"][1] < 0.4:
+            m["ink"] = m["etched"]
+        box("spine", (-0.14, -1.05, 0), (0.14, -0.79, 1.53), skin["body"], 0.014)
+        if shape_name != "portrait":
+            for k in (-1, 1):
+                x = k * 0.51
+                box("wing", (x - 0.086, -1.06, 0.55), (x + 0.086, -0.92, 1.88), skin["panel"], 0.026)
+                for j in range(8):
+                    z = 1.34 + j * 0.012
+                    box("vent", (x - 0.046, -0.923, z), (x + 0.046, -0.919, z + 0.004), m["black"], 0.001)
     W, H = s["screen"]
     side = shape_name == "landscape"
     b = names()
@@ -280,7 +297,15 @@ def measure(cam, info, width, height, out):
 
 # ---------------------------------------------------------------- what the visitor holds
 
-def remote(skin, down=False):
+def parked(skin):
+    deck = fit("desktop", skin)["deck"]
+    box("plinth", (-0.35, -1.01, 0), (0.35, -0.68, 0.85), skin["body"], 0.014)
+    sx, sy = SHAPES["desktop"]["socket"]
+    end = deck @ Vector((sx, sy, 0.018)) + Vector((-0.03, 0.17, -0.24))
+    remote(skin, hook=end)
+
+
+def remote(skin, down=False, hook=None):
     """The wired remote, held in front of the visitor. Rendered alone, in the light of the room."""
     m = materials(skin["cap"])
     b = names()
@@ -312,7 +337,10 @@ def remote(skin, down=False):
     words("촬영", 0.0074, (0, y - 0.0275, top + 0.0002), m["white"], "z", weight=0.0001, depth=0.0001)
     words("SHOOT", 0.0042, (0, y - 0.0350, top + 0.0002), m["white"], "z", weight=0.00005, depth=0.0001)
     disc("remote lamp", 0.0016, 0.0006, (0, y + 0.0262, top - 0.0004), m["tally"], "z", 0.0003)
-    stand(b, (-0.22, -0.40, 1.13), 38, turn=0.10, roll=0.12)
+    if hook is None:
+        stand(b, (-0.22, -0.40, 1.13), 38, turn=0.10, roll=0.12)
+    else:
+        stand(b, hook - Vector((0, 0, 0.065)), 0)
 
 
 def remote_camera():

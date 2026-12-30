@@ -18,6 +18,27 @@
   outline-offset: 2px;
 }
 
+.machine {
+  position: absolute;
+  inset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .machine {
+    transform: perspective(160vmax) scale(1.012)
+      rotateY(calc(var(--hx, 0) * -1.35deg))
+      rotateX(calc(var(--hy, 0) * 1deg));
+  }
+
+  .reflection::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(113deg, transparent 31%, #deecff45 44%, transparent 48%);
+    transform: translate(calc(var(--hx, 0) * 20%), calc(var(--hy, 0) * 12%));
+  }
+}
+
 .back,
 .world {
   position: absolute;
@@ -626,7 +647,9 @@
 .remote {
   position: absolute;
   aspect-ratio: 1 / 1.3;
-  transform: translateX(-50%);
+  transform: translate(calc(-50% - var(--hx, 0) * 11px), calc(var(--hy, 0) * -7px))
+    rotate(calc(var(--hx, 0) * 2deg));
+  transform-origin: 50% 90%;
   border-radius: 40% 40% 0 0;
 }
 
@@ -653,7 +676,6 @@
   background-size: 300% 100%;
   background-position: 0 0;
   filter: brightness(var(--glow, 1)) drop-shadow(-5px 8px 9px rgba(0, 0, 0, 0.45));
-  transform: translate(calc(var(--hx, 0) * -7px), calc(var(--hy, 0) * -4px));
 }
 
 .remote[data-state="on"] span {
@@ -662,7 +684,7 @@
 
 .remote[data-state="down"] span {
   background-position: 100% 0;
-  transform: translate(calc(var(--hx, 0) * -7px), calc(var(--hy, 0) * -4px + 2px));
+  transform: translateY(2px);
 }
 
 .remote[aria-disabled] {

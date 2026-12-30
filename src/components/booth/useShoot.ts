@@ -51,8 +51,8 @@ export interface Beat {
   cut: number;
 }
 
-/** The camera, the live picture and the automatic sequence. `machine` adds the sounds of a real station. */
-export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: ShootProps, machine: boolean) {
+/** The camera, the live picture and the automatic sequence. */
+export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: ShootProps) {
   const [camera, setCamera] = useState<"opening" | "live" | CameraProblem>("opening");
   const [attempt, setAttempt] = useState(0);
   const [deviceId, setDeviceId] = useState<string | null>(null);
@@ -203,7 +203,7 @@ export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: Sh
       darkroom.keep(id, motion.slice(1 - MOTION_KEEP), reading);
       taken.current = [...taken.current, shot];
       if (reading && take) pending.push(develop(id, take, reading).catch(() => {}));
-      if (machine) strobe();
+      strobe();
       shutter();
       beat.current.cut = now;
       onShots(taken.current);
@@ -215,7 +215,7 @@ export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: Sh
       run.second = -1;
       run.holdUntil = now + REVIEW;
       run.deadline = now + REVIEW + run.wait;
-      if (taken.current.length >= needed) finish(REVIEW + (machine ? HANDOVER : 300));
+      if (taken.current.length >= needed) finish(REVIEW + HANDOVER);
     };
 
     const loop = (now: number) => {
@@ -270,7 +270,7 @@ export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: Sh
       else if (second !== run.second) {
         run.second = second;
         setCount(second);
-        if (second <= 3) (machine && second === 1 ? focus : tick)(second === 1);
+        if (second <= 3) (second === 1 ? focus : tick)(second === 1);
       }
     };
     frame = requestAnimationFrame(loop);
@@ -292,7 +292,7 @@ export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: Sh
       studio.dispose();
       darkroom.shut();
     };
-  }, [darkroom, booth, cellW, cellH, moving, needed, onShots, onDone, retry, machine]);
+  }, [darkroom, booth, cellW, cellH, moving, needed, onShots, onDone, retry]);
 
   const start = useCallback(() => {
     unlockSound();

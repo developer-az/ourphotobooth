@@ -106,7 +106,7 @@ def paint(name, colour, axis, rough=0.62):
     return m.mat
 
 
-def build():
+def build(station=None):
     white_x = paint("white wall x", (0.78, 0.775, 0.755), "x")
     white_y = paint("white wall y", (0.78, 0.775, 0.755), "y")
     blue_x = paint("blue wall x", tuple(c * 0.98 for c in SKY), "x")
@@ -184,7 +184,11 @@ def build():
     for i in range(6):
         box("vent", (0.62 + i * 0.03, -0.55, TOP - 0.006), (0.638 + i * 0.03, -0.15, TOP + 0.002), plastic, 0.001)
 
-    cabinet(FRONT, -0.86, lacquer, (0.40, 0.60, 0.90))
+    if station:
+        from station import finish
+        station(finish(lacquer, (0.22, 0.53, 0.85)))
+    else:
+        cabinet(FRONT, -0.86, lacquer, (0.40, 0.60, 0.90))
 
     # ---- left wall: round mirror, peg rail with things to wear, a shelf
     turned("mirror rim", [(0.205, 0), (0.222, 0), (0.224, 0.012), (0.219, 0.018), (0.207, 0.016)], (L, -0.32, 1.52), plain("oak", (0.48, 0.32, 0.18), 0.45, mottled=0.12), "x", 128)

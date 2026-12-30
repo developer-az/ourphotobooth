@@ -45,6 +45,10 @@ elif view.startswith("station:") or view in ("remote", "cloth"):
             station.cloth()
     elif rest[0] == "dim":
         station.doorway()
+elif view == "sphere" and not kit.METER:
+    import station
+    kit.LEVEL = station.PASSES["room"]
+    info = importlib.import_module(room).build(station.parked)
 else:
     info = importlib.import_module(room).build()
 if "guest" in rest:
