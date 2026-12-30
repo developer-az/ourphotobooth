@@ -6,7 +6,7 @@ import { layoutFor, type Frame } from "@/lib/frames";
 import { isStrip, type Layout } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
 import { facing, facingPerson, photoOf, shrink, type Shot } from "@/lib/shots";
-import { freeSpot, stickerBox, STICKERS, stickerScale, type PlacedSticker } from "@/lib/stickers";
+import { freeSpot, stickerBox, STICKER_GROUPS, stickerScale, type PlacedSticker } from "@/lib/stickers";
 import PrintCanvas from "./PrintCanvas";
 import ShotThumb from "./ShotThumb";
 import StickerArt from "./StickerArt";
@@ -150,10 +150,15 @@ export default function DecorateStep({ layout, frames, shots, design, onDesign, 
             {tool === "stickers" && (
               <>
                 <div className={styles.stickers}>
-                  {STICKERS.map((item) => (
-                    <button key={item.id} type="button" onClick={() => addSticker(item.id, item.size)} aria-label={`Add ${item.name}`}>
-                      <StickerArt sticker={item} />
-                    </button>
+                  {STICKER_GROUPS.map(({ name, items }) => (
+                    <section key={name}>
+                      <h3>{name}</h3>
+                      {items.map((item) => (
+                        <button key={item.id} type="button" onClick={() => addSticker(item.id, item.size)} aria-label={`Add ${item.name}`}>
+                          <StickerArt sticker={item} />
+                        </button>
+                      ))}
+                    </section>
                   ))}
                 </div>
                 <p className={styles.tip}>Drag to move. Pull the corner, or use two fingers, to resize and turn.</p>
