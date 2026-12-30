@@ -4,7 +4,7 @@ import { standBoth, type Deep, type Head } from "./depth";
 import { download } from "./download";
 import { boxMean } from "./filters";
 import type { Reading, Scene } from "./light";
-import { agreesWithLive, usableMatte } from "./matte";
+import { agreesWithLive, trimSpill, usableMatte } from "./matte";
 
 /** One plain camera frame. `rough` is the live view's mask of it, or null where no cut-out ran. */
 export interface Take {
@@ -248,6 +248,7 @@ async function fineEdge(full: Picture, rough: Uint8ClampedArray, { black, gain, 
     }
   }
   dropScraps(alpha, live, full);
+  trimSpill(alpha, full.data, w);
   return alpha;
 }
 
@@ -268,7 +269,7 @@ function calm(alpha: Float32Array, { data, width: w, height: h }: Picture, roll:
       const still = 1 - near[i] / 36;
       const jump = before.alpha[i] - alpha[i];
       // A white sleeve passing a white door changes no colour, but the edge did move. Then the new one counts.
-      if (still > 0) alpha[i] += jump * 0.6 * still * Math.max(0, 1 - Math.abs(jump) * 2.5);
+      if (still > 0) alpha[i] += jump * still * Math.min(0.7, Math.max(0, 1 - Math.abs(jump) * 2));
     }
   }
   last = { roll, width: w, data: data.slice(), alpha: alpha.slice() };

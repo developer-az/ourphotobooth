@@ -1,4 +1,5 @@
 import { boxMean } from "./filters";
+import { trimSpill } from "./matte";
 
 /**
  * Edge work for the cut-out. Plain arrays and maths, shared by the live view
@@ -170,11 +171,19 @@ export function shrinkPicture({ data, width: w, height: h }: Picture, tw: number
       const x0 = Math.floor((x * w) / tw);
       const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * w) / tw));
       const k = (y * tw + x) * 4;
-      for (let c = 0; c < 4; c++) {
-        let sum = 0;
-        for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) sum += data[(py * w + px) * 4 + c];
-        out[k + c] = sum / ((y1 - y0) * (x1 - x0));
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
+        const p = (py * w + px) * 4;
+        r += data[p];
+        g += data[p + 1];
+        b += data[p + 2];
+        a += data[p + 3];
       }
+      const count = (y1 - y0) * (x1 - x0);
+      out[k] = r / count;
+      out[k + 1] = g / count;
+      out[k + 2] = b / count;
+      out[k + 3] = a / count;
     }
   }
   return { data: out, width: tw, height: th };
@@ -185,7 +194,11 @@ const LEARN = 128;
 
 /** The live edge: the small model's mask, redrawn from the picture's colours. `one` is the mask's value for a certain person. */
 export function quickEdge(mask: ArrayLike<number>, size: number, picture: Picture, one = 1) {
-  return followEdges(shrinkMask(mask, size, LEARN).map((v) => v / one), shrinkPicture(picture, LEARN, LEARN), picture, { radius: 2, epsilon: 0.001, low: 0.35, high: 0.9 });
+  const small = shrinkMask(mask, size, LEARN);
+  if (one !== 1) for (let i = 0; i < small.length; i++) small[i] /= one;
+  const alpha = followEdges(small, shrinkPicture(picture, LEARN, LEARN), picture, { radius: 2, epsilon: 0.001, low: 0.35, high: 0.9 });
+  trimSpill(alpha, picture.data, picture.width);
+  return alpha;
 }
 
 /**

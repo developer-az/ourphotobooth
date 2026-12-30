@@ -165,7 +165,10 @@ export class Studio {
 
     // Steady the edge between frames, but follow real movement at once.
     const prev = this.previous;
-    if (prev) for (let i = 0; i < mask.length; i++) if (Math.abs(mask[i] - prev[i]) <= 0.35) mask[i] = prev[i] * 0.45 + mask[i] * 0.55;
+    if (prev) for (let i = 0; i < mask.length; i++) {
+      const delta = prev[i] - mask[i];
+      mask[i] += delta * Math.min(0.65, Math.max(0, (0.4 - Math.abs(delta)) * 2.5));
+    }
     return mask;
   }
 
@@ -177,7 +180,7 @@ export class Studio {
 
   /** Leave time for input between expensive frames, even after switching to half resolution. */
   get interval() {
-    return this.easy ? Math.max(100, this.pace * 1.25) : 0;
+    return this.easy ? Math.max(80, this.pace * 1.35) : 0;
   }
 
   /** Where the visitor's head is, as the room follows it. */
