@@ -112,6 +112,7 @@ def build(station=None):
 
     # ---- left wall: a dressing table mirror with bulbs, a shelf and things to wear
     my, mz = 0.02, 1.52
+    vanity = set(bpy.data.objects)
     oak = plain("walnut", (0.13, 0.065, 0.032), 0.4, mottled=0.25, coat=0.15)
     box("mirror frame", (L, my - 0.36, mz - 0.44), (L + 0.035, my + 0.36, mz + 0.44), oak, 0.005)
     box("mirror", (L + 0.03, my - 0.27, mz - 0.35), (L + 0.0365, my + 0.27, mz + 0.35), plain("silver", (0.93, 0.94, 0.94), 0.004, metal=1.0, mottled=0), 0.002)
@@ -121,6 +122,12 @@ def build(station=None):
             place = (L + 0.035, my + s * 0.315, mz - 0.34 + i * 0.17)
             disc("socket", 0.018, 0.014, place, brass, "x", 0.003)
             turned("mirror bulb", [(0.012, 0.012), (0.022, 0.024), (0.0265, 0.038), (0.023, 0.053), (0.012, 0.063), (0.00001, 0.066)], place, bulb, "x")
+    # Swing the vanity toward the camera. From the panorama origin the glass
+    # now looks past the visitor, who isn't present in the empty room render.
+    hinge = Matrix.Translation((L, my - 0.36, mz))
+    turn = hinge @ Matrix.Rotation(math.radians(-16), 4, "Z") @ hinge.inverted()
+    for o in set(bpy.data.objects) - vanity:
+        o.matrix_world = turn @ o.matrix_world
     box("table", (L, my - 0.45, 0.86), (L + 0.27, my + 0.45, 0.895), oak, 0.004)
     for y in (my - 0.40, my + 0.40):
         box("table bracket", (L, y - 0.012, 0.62), (L + 0.018, y + 0.012, 0.86), brass, 0.002)

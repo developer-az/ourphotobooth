@@ -45,7 +45,7 @@ elif view.startswith("station:") or view in ("remote", "cloth"):
             station.cloth()
     elif rest[0] == "dim":
         station.doorway()
-elif view == "sphere" and not kit.METER:
+elif (view == "sphere" and not kit.METER) or (view == "booth" and room == "elevator"):
     import station
     kit.LEVEL = station.PASSES["room"]
     info = importlib.import_module(room).build(station.parked)
@@ -72,6 +72,9 @@ elif view == "sphere":
     cam, height = kit.sphere_camera(), width // 2
 elif view in ("booth", "person"):
     cam, height = kit.booth_camera(**info["camera"]), round(width / 1.6)
+    if room == "elevator":
+        # Clear the pod in primary rays only; the doors still see the station.
+        cam.data.clip_start = 0.2
 else:
     _, yaw, pitch, fov, *at = view.split(":")
     cam = kit.booth_camera(tuple(map(float, at)) if at else (0, 0, kit.EYE), float(yaw), float(pitch), float(fov))

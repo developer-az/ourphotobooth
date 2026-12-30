@@ -518,7 +518,7 @@ export default function Station(props: ShootProps & { quiet: boolean; onSound: (
         {plan && shape && monitor && (
           <>
             <div className={styles.reflection} data-column={monitor.column || undefined} aria-hidden="true"
-              style={{ backgroundImage: `url(${stationFile(booth, shape)})`, clipPath: `polygon(${plan.quad.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})` }} />
+              style={{ "--glass": `url(${stationFile(booth, shape)})`, clipPath: `polygon(${plan.quad.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})` } as CSSProperties} />
             <button type="button" className={styles.button} style={press("out")} aria-label="Back" title="Leave the booth" {...hands("out", !shooting, onBack)} />
             <button type="button" className={styles.button} style={press("sound")} aria-label="Booth sounds" aria-pressed={!quiet} title="Sound" {...hands("sound", true, onSound)} />
             <button type="button" className={styles.button} style={press("cam")} aria-label="Change camera" title="Change camera" {...hands("cam", !shooting && camera !== "opening", swap)} />

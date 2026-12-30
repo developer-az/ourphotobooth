@@ -19,7 +19,7 @@ The camera station of the Shoot step (`station.py`) has its own path. SHAPE is `
 
 Sky, navy, red and own use the same geometry at 2160, 1120 and 1680 pixels respectively for desktop, portrait and landscape. Render `room` at 64 samples, `depth` at 640 pixels and 4 samples, all other passes at half width and 24 samples. Pack with `ambient=0.42` to isolate the monitor glow from the studio lights. Run `station.sh ROOM PACKED_DIR`; these four share `src/lib/rooms/station.json` and the elevator's remote and curtain. `own.py` supplies only the surroundings of the monitor. The live view in My room stays unprocessed.
 
-The four panoramas use the desktop station with the remote hanging from its cord (`station.parked`). Rebuild just the sphere and initial views when changing the station. The camera looking the other way and the light meter retain the original setup.
+The four panoramas use the desktop station with the remote hanging from its cord (`station.parked`). When the station changes, rebuild the spheres, initial views and the elevator's `booth` picture: its steel doors see the station too. Keep these renders empty. The side mirrors look past the panorama origin, and the live and print compositor adds the visitor's diffuse reflection to the lift from the cutout's alpha. The light meter retains the original setup.
 
 Final sizes: booth 2560 at 512 samples, sphere 6144 at 48. `web.sh` and the viewer share `src/lib/rooms/openings.json`: field of view and each layout's [yaw, pitch] in degrees, positive right and up.
 

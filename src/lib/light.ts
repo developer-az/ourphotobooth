@@ -46,6 +46,8 @@ export interface RoomLight {
   wall: number;
   /** Share of the usual shadow to draw. Below 1 for a picture that already has a visitor's shadow in it. */
   shadow?: number;
+  /** Distance to the visitor from the lens, for a reflective rear wall. */
+  mirrorCamera?: number;
   /**
    * Measured light on a white card, as nine numbers per colour for any way the
    * card can face: x to the right, y UP, z towards the camera. It replaces the
@@ -336,6 +338,27 @@ export function stand(cut: Picture, scene: Scene, reading: Reading, out: Uint8Cl
   const tight = boxMean(body, gw, gh, 1);
   const wide = spread(5);
 
+  // The steel sees the visitor's back. Only project coverage, never camera RGB.
+  // The virtual image lies another wall distance behind the doors. It stays
+  // on the same side of the optical axis; the foreground hides it at centre.
+  let reflection: Float32Array | undefined;
+  const distance = scene.light.mirrorCamera;
+  if (distance) {
+    const shrink = distance / (distance + 2 * scene.light.wall);
+    const projected = new Float32Array(cells);
+    const soft = boxMean(body, gw, gh, 2);
+    for (let y = 0; y < gh; y++) {
+      const sy = Math.floor((y + 0.5 - gh / 2) / shrink + gh / 2);
+      if (sy < 0) continue;
+      for (let x = 0; x < gw; x++) {
+        const sx = Math.floor((x + 0.5 - gw / 2) / shrink + gw / 2);
+        if (sx >= 0 && sx < gw) projected[y * gw + x] = soft[Math.min(sy, gh - 1) * gw + sx];
+      }
+    }
+    // Brushed steel diffuses the outline, including where the photo crops the shoulders.
+    reflection = boxMean(boxMean(projected, gw, gh, 2), gw, gh, 2);
+  }
+
   // Everything that changes slowly, cell by cell: shadow, open side, rim, lamp, wall colour.
   const field = new Float32Array(cells * FIELDS);
   const behind = (map: Float32Array, x: number, y: number) => map[clamp(Math.round(y), 0, gh - 1) * gw + clamp(Math.round(x), 0, gw - 1)];
@@ -347,7 +370,7 @@ export function stand(cut: Picture, scene: Scene, reading: Reading, out: Uint8Cl
       const f = i * FIELDS;
       const contact = light.contact * behind(tight, x - dx * 0.35, y - dy * 0.35);
       const cast = light.cast * behind(wide, x - dx, y - dy);
-      field[f] = 1 - (1 - contact) * (1 - cast);
+      field[f] = 1 - (1 - contact) * (1 - cast) * (1 - (reflection ? reflection[i] * 0.32 : 0));
       field[f + 1] = (1 - wide[i]) * light.bounce;
       field[f + 2] = clamp(1 - tight[i], 0, 1) ** 1.5 * light.wrap;
       // The outline leans away from the body, so its slope says which side faces the lamp. The middle, with the face, has none.

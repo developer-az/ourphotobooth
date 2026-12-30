@@ -76,7 +76,7 @@ export function loadRoom(id: RoomId): Promise<Room> {
   const measured = MEASURED[id];
   const room = Promise.all([loadPicture(roomFile(id, "backdrop")), loadPicture(roomFile(id, "depth"))]).then(([picture, depth]) => ({
     picture, depth, inverse: measured.inverseDepth,
-    light: measuredLight(measured as MeasuredRoom),
+    light: { ...measuredLight(measured as MeasuredRoom), mirrorCamera: id === "elevator" ? measured.camera.distance : undefined },
   }));
   last = { id, room };
   room.catch(() => {

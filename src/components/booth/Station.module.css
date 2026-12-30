@@ -30,12 +30,10 @@
       rotateX(calc(var(--hy, 0) * 1deg));
   }
 
-  .reflection::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(113deg, transparent 31%, #deecff45 44%, transparent 48%);
-    transform: translate(calc(var(--hx, 0) * 20%), calc(var(--hy, 0) * 12%));
+  /* The reflected wall is behind the glass. Keep enough spare glass
+     in the sample that a full lean never pulls the bezel into view. */
+  .reflection::before {
+    transform: translate(calc(var(--hx, 0) * 1.1%), calc(var(--hy, 0) * 1.1%)) scale(1.08);
   }
 }
 
@@ -594,15 +592,21 @@
 .reflection {
   position: absolute;
   inset: 0;
-  background-size: 100% 100%;
   mix-blend-mode: screen;
-  opacity: 0.2;
+  opacity: calc(0.13 * var(--glow, 1));
   pointer-events: none;
+}
+
+.reflection::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--glass) center / 100% 100%;
 }
 
 /* The lift's display would shine through the countdown here. */
 .reflection[data-column] {
-  opacity: 0.05;
+  opacity: calc(0.05 * var(--glow, 1));
 }
 
 /* ---- buttons: the picture shows them, these make them work */

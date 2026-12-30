@@ -91,7 +91,8 @@ vec3 part(vec2 at, vec4 a, vec4 b){ return lin(texture2D(parts, mix(b.xy, b.zw, 
 float near(vec2 at, vec4 s, float a, float b){ return 1. - smoothstep(a, b, length((at - s.xy) / s.zw)); }
 void main(){
   vec2 at = view.xy + v * view.zw, to0 = at;
-  for (int i = 0; i < 3; i++) at = to0 + head * tile(at, vec2(1., 1.)).r;
+  // Relative to the fixed glass, distant objects follow the eye.
+  for (int i = 0; i < 3; i++) at = to0 - head * tile(at, vec2(1., 1.)).r;
   vec3 plain = lin(texture2D(room, at).rgb);
   float side = smoothstep(.4, .6, at.x), on = mix(lamps.x, lamps.y, side);
   vec3 c = plain * (.035 + .965 * on) + lin(tile(at, vec2(0., 0.)).rgb) * door;
