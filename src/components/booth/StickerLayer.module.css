@@ -1,0 +1,106 @@
+.layer {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  outline: none;
+}
+
+/* Bare paper, and the table beside it. A second finger may land here too. */
+.paper {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+}
+
+.beside {
+  inset: 0 -400px;
+}
+
+.paper[data-on] {
+  touch-action: none;
+}
+
+/* A strip on a sideways phone scrolls in its table, also while a sticker is selected. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .beside[data-on] {
+    touch-action: pan-y;
+  }
+}
+
+.sticker {
+  position: absolute;
+}
+
+.sticker[data-on] {
+  z-index: 1;
+  outline: 1.5px dashed var(--ink);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+
+.body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.body:active {
+  cursor: grabbing;
+}
+
+/* The touch area starts where the sticker ends, so the sticker itself always moves. */
+.handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  touch-action: none;
+}
+
+.handle > span {
+  width: 28px;
+  height: 28px;
+  margin: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+
+.handle[data-corner^="n"] {
+  bottom: 100%;
+  align-items: flex-end;
+}
+
+.handle[data-corner^="s"] {
+  top: 100%;
+  align-items: flex-start;
+}
+
+.handle[data-corner$="w"] {
+  right: 100%;
+  justify-content: flex-end;
+}
+
+.handle[data-corner$="e"] {
+  left: 100%;
+  justify-content: flex-start;
+}
+
+.size {
+  cursor: nwse-resize;
+}
+
+.size[data-corner="ne"],
+.size[data-corner="sw"] {
+  cursor: nesw-resize;
+}
+
+.size[data-corner="ne"] svg,
+.size[data-corner="sw"] svg {
+  transform: scaleX(-1);
+}

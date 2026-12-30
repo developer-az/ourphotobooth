@@ -1,0 +1,83 @@
+.view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.still,
+.sphere {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.still {
+  object-fit: cover;
+}
+
+/* Sideways looks around, up and down still scrolls the page. */
+.sphere {
+  opacity: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sphere[data-ready] {
+  opacity: 1;
+}
+
+.sphere:active {
+  cursor: grabbing;
+}
+
+.sphere:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -6px;
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 2px;
+  background: rgba(20, 24, 30, 0.62);
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.hint[data-gone] {
+  opacity: 0;
+}
+
+button.hint {
+  pointer-events: auto;
+}
+
+@media (max-width: 900px) {
+  /* The sample print overlaps the lower left corner. */
+  .hint {
+    left: auto;
+    right: 14px;
+    bottom: 14px;
+    transform: none;
+    font-size: 13px;
+    padding: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint {
+    transition: none;
+  }
+}

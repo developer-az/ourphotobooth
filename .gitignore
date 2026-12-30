@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# MediaPipe runtime, copied from node_modules before dev and build
+/public/mediapipe/wasm/
+
+# Agent notes that `next dev` writes again on every start
+/AGENTS.md
+/CLAUDE.md

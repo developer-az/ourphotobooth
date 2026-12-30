@@ -1,88 +1,125 @@
-@import url('https://fonts.googleapis.com/css2?family=Gaegu:wght@300;400;700&family=Nunito:wght@400;600;800&display=swap');
-
 :root {
-  --background: #FFF5F7;
-  /* Very light pink background */
-  --foreground: #4A4A4A;
-  --primary: #FFB7B2;
-  /* Pastel Pink */
-  --primary-dark: #FF9E99;
-  --secondary: #B5EAD7;
-  /* Pastel Mint */
-  --accent: #FFDAC1;
-  /* Pastel Peach */
-  --surface: #FFFFFF;
-  --font-hand: 'Gaegu', cursive;
-  /* Korean-style handwriting font */
-  --font-sans: 'Nunito', sans-serif;
-  /* Rounded sans-serif */
+  --ink: #23272e;
+  --soft-ink: #5a6470;
+  --mist: #b1bcc9;
+  --mist-light: #dfe5eb;
+  --mist-deep: #5c7086;
+  --paper: #ffffff;
+  --wall: #f1eee7;
+  --red: #c81c28;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  padding: 0;
   margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background-image: radial-gradient(#FFD1DC 1px, transparent 1px);
-  background-size: 20px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans), "Apple SD Gothic Neo", sans-serif;
+  font-weight: 400;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Utilities */
-.container {
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 2rem;
-  width: 100%;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
 }
 
-h1,
-h2,
-h3 {
-  font-family: var(--font-hand);
-  font-weight: 700;
-}
-
-.btn {
-  background: var(--surface);
-  color: var(--foreground);
-  padding: 0.75rem 1.5rem;
-  border-radius: 1rem;
-  border: 2px solid var(--foreground);
-  font-family: var(--font-hand);
-  font-size: 1.2rem;
-  font-weight: 700;
+button {
+  background: none;
+  border: 0;
   cursor: pointer;
-  transition: all 0.2s;
-  text-decoration: none;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+canvas,
+img,
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+h1:focus,
+h2:focus {
+  outline: none;
+}
+
+/* The two buttons of the shop: a solid slab to go on, a ruled one for everything else. */
+.slab,
+.ruled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  box-shadow: 4px 4px 0px var(--foreground);
+  gap: 0.6em;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: 2px;
+  font-size: 16px;
+  text-decoration: none;
+  text-align: center;
 }
 
-.btn:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0px var(--foreground);
+.slab {
+  background: var(--ink);
+  color: #fff;
 }
 
-.btn:active {
-  transform: translate(2px, 2px);
-  box-shadow: 0px 0px 0px var(--foreground);
+.slab:hover {
+  background: #3a424d;
 }
 
-.btn-primary {
-  background: var(--primary);
-  border-color: var(--foreground);
+.slab:disabled {
+  background: #b9c1ca;
+  color: #424b56;
+}
+
+.ruled {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.ruled:hover {
+  background: rgba(35, 39, 46, 0.07);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
