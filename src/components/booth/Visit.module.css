@@ -22,11 +22,11 @@
   display: flex;
   align-items: center;
   height: 44px;
-  font-family: var(--font-script), cursive;
-  font-size: 34px;
-  line-height: 1.3;
-  color: #38506b;
-  text-decoration: none;
+  color: var(--ink);
+}
+
+.name svg {
+  width: 168px;
 }
 
 .steps {
@@ -105,8 +105,8 @@
     gap: 12px;
   }
 
-  .name {
-    font-size: 28px;
+  .name svg {
+    width: 146px;
   }
 
   .steps {
@@ -136,7 +136,7 @@
     padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   }
 
-  .name {
-    font-size: 25px;
+  .name svg {
+    width: 132px;
   }
 }

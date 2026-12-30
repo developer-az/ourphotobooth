@@ -1,5 +1,5 @@
 import { context, makeCanvas, seeded } from "./random";
-import type { FinishId } from "./finishes";
+import type { FrameId } from "./frames";
 
 export type BoothId = "sky" | "navy" | "red" | "elevator" | "own";
 
@@ -9,28 +9,29 @@ export interface Booth {
   name: string;
   korean: string;
   description: string;
-  finish: FinishId;
+  /** The frame a visit to this booth starts with. */
+  frame: FrameId;
 }
 
 export const BOOTHS: Booth[] = [
   {
-    id: "sky", number: 1, name: "Sky blue", korean: "하늘색", finish: "white",
+    id: "sky", number: 1, name: "Sky blue", korean: "하늘색", frame: "studio",
     description: "Seamless pale blue paper and big soft lights. The clean, bright one everybody starts with.",
   },
   {
-    id: "navy", number: 2, name: "Navy", korean: "네이비", finish: "white",
+    id: "navy", number: 2, name: "Navy", korean: "네이비", frame: "gallery",
     description: "Deep blue paper that makes faces glow. Good with a white shirt or a school look.",
   },
   {
-    id: "red", number: 3, name: "Red box", korean: "빨간 박스", finish: "black",
+    id: "red", number: 3, name: "Red box", korean: "빨간 박스", frame: "gallery",
     description: "A tiny red corner. Padded all the way round, so stand close and fill it.",
   },
   {
-    id: "elevator", number: 4, name: "Elevator", korean: "엘리베이터", finish: "steel",
-    description: "A metal lift with a floor display and a cinematic steel frame. Pose like the doors just opened.",
+    id: "elevator", number: 4, name: "Elevator", korean: "엘리베이터", frame: "lift",
+    description: "A metal lift with a floor display and a steel frame to match. Pose like the doors just opened.",
   },
   {
-    id: "own", number: 5, name: "Your own room", korean: "내 방", finish: "white",
+    id: "own", number: 5, name: "Your own room", korean: "내 방", frame: "film",
     description: "No backdrop. The photos show the room you are really in.",
   },
 ];
@@ -79,44 +80,6 @@ function grain(ctx: Ctx, w: number, h: number, alpha: number) {
   ctx.globalCompositeOperation = "overlay";
   ctx.fillStyle = ctx.createPattern(noiseTile, "repeat")!;
   ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-}
-
-/** Brushed stainless steel: long streaks along one axis plus broad soft reflections. */
-export function brushedSteel(ctx: Ctx, w: number, h: number, seed = 3, vertical = false, tone = 150) {
-  const rand = seeded(seed);
-  const across = Math.round(vertical ? w : h);
-  const along = Math.round(vertical ? h : w);
-  const strip = makeCanvas(24, Math.max(2, Math.min(across, 1400)));
-  const sctx = context(strip);
-  const img = sctx.createImageData(strip.width, strip.height);
-  for (let y = 0; y < strip.height; y++) {
-    const line = (rand() - 0.5) * 30;
-    for (let x = 0; x < strip.width; x++) {
-      const v = tone + line + (rand() - 0.5) * 13;
-      const i = (y * strip.width + x) * 4;
-      img.data[i] = v * 0.985;
-      img.data[i + 1] = v;
-      img.data[i + 2] = v * 1.025;
-      img.data[i + 3] = 255;
-    }
-  }
-  sctx.putImageData(img, 0, 0);
-  ctx.save();
-  if (vertical) {
-    ctx.translate(w, 0);
-    ctx.rotate(Math.PI / 2);
-  }
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(strip, 0, 0, along, across);
-  const sheen: [number, string][] = [[0, "rgba(255,255,255,.05)"]];
-  for (let i = 1; i < 9; i++) {
-    const v = rand();
-    sheen.push([i / 9, v > 0.5 ? `rgba(255,255,255,${(v - 0.5) * 0.85})` : `rgba(24,30,38,${(0.5 - v) * 0.6})`]);
-  }
-  sheen.push([1, "rgba(24,30,38,.2)"]);
-  ctx.fillStyle = linear(ctx, 0, 0, along, across * 0.22, sheen);
-  ctx.fillRect(0, 0, along, across);
   ctx.restore();
 }
 

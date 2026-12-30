@@ -5,7 +5,7 @@ import type { Darkroom } from "@/lib/darkroom";
 import { exportGif, exportStill, saveFile, canShareFiles, type FileKind } from "@/lib/export";
 import { isStrip, type Layout } from "@/lib/layouts";
 import { formatDate, type Design } from "@/lib/print";
-import { developed, facing, type Shot } from "@/lib/shots";
+import { photoOf, type Shot } from "@/lib/shots";
 import { printer } from "@/lib/sound";
 import PrintCanvas from "./PrintCanvas";
 import styles from "./PrintStep.module.css";
@@ -33,7 +33,7 @@ export default function PrintStep({ layout, shots, darkroom, design, date, onBac
   const [message, setMessage] = useState("");
   const files = useRef(new Map<string, Promise<Blob>>());
   const [work] = useState({ shots, design });
-  const photos = useMemo(() => work.shots.map((shot) => developed(facing(shot, work.design.flip), work.design.filter)), [work]);
+  const photos = useMemo(() => work.shots.map((shot) => photoOf(shot, work.design)), [work]);
   const [phone] = useState(canShareFiles);
   const strip = isStrip(layout);
 

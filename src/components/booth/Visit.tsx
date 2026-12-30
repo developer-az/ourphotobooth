@@ -5,14 +5,16 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { boothById, type BoothId } from "@/lib/booths";
 import { Darkroom } from "@/lib/darkroom";
-import { clearFinishCache } from "@/lib/finishes";
-import { LAYOUTS, type LayoutId } from "@/lib/layouts";
+import { framesOn, layoutFor } from "@/lib/frames";
+import type { LayoutId } from "@/lib/layouts";
 import type { Design } from "@/lib/print";
 import { releaseSegmenter } from "@/lib/segmenter";
+import { clearSheets } from "@/lib/sheets";
 import type { Shot } from "@/lib/shots";
 import { closeSound, isMuted, setMuted, unlockSound } from "@/lib/sound";
 import { stationOf } from "@/lib/station";
 import { refit } from "@/lib/stickers";
+import Logo from "@/components/Logo";
 import Ask, { type Question } from "./Ask";
 import BoothStep from "./BoothStep";
 import FrameStep from "./FrameStep";
@@ -34,7 +36,7 @@ const STEPS = [
 type StepId = (typeof STEPS)[number]["id"];
 const indexOf = (id: StepId) => STEPS.findIndex((item) => item.id === id);
 
-const freshDesign = (): Design => ({ filter: "soft", flip: false, finish: "white", stickers: [], caption: "", showDate: true, showQr: true });
+const freshDesign = (): Design => ({ filter: "soft", flip: false, frame: "studio", stickers: [], caption: "", showDate: true, showQr: false });
 
 export default function Visit() {
   const [step, setStep] = useState<StepId>("booth");
@@ -46,18 +48,20 @@ export default function Visit() {
   const [darkroom] = useState(() => new Darkroom());
   const [picks, setPicks] = useState<(number | null)[]>([]);
   const [design, setDesign] = useState<Design>(freshDesign);
+  /** Settled when the visit starts, so a frame of the season never disappears halfway. */
+  const [frames, setFrames] = useState(() => framesOn(new Date()));
   const [date, setDate] = useState(() => new Date());
   const [quiet, setQuiet] = useState(isMuted);
   const [question, setQuestion] = useState<Question | null>(null);
   const router = useRouter();
   const stage = useRef<HTMLElement>(null);
-  const layout = LAYOUTS[layoutId];
+  const layout = layoutFor(layoutId, design.frame);
 
   useEffect(() => () => {
     darkroom.close();
     releaseSegmenter();
     closeSound();
-    clearFinishCache();
+    clearSheets();
   }, [darkroom]);
 
   // The moments before every cut on the table. Whatever was thrown away goes, and what was picked is developed.
@@ -110,10 +114,10 @@ export default function Visit() {
   }, [atRisk]);
 
   const finishShooting = useCallback((taken: Shot[]) => {
-    setPicks((old) => LAYOUTS[layoutId].cells.map((_, i) => (taken.some((shot) => shot.id === old[i]) ? old[i] : null)));
+    setPicks((old) => layout.cells.map((_, i) => (taken.some((shot) => shot.id === old[i]) ? old[i] : null)));
     setDate(new Date());
     show("pick");
-  }, [layoutId, show]);
+  }, [layout, show]);
 
   const enterBooth = () => {
     unlockSound();
@@ -149,7 +153,7 @@ export default function Visit() {
           if (!atRisk || event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
           askToLeave(() => router.push("/"));
-        }}>OurPhotobooth</Link>
+        }}><Logo width={168} /></Link>
         <ol className={styles.steps} aria-label="Your visit">
           {STEPS.map((item, i) => (
             <li key={item.id} aria-current={item.id === step ? "step" : undefined} data-done={i < at || undefined}>
@@ -169,13 +173,13 @@ export default function Visit() {
         {step === "booth" && (
           <BoothStep value={boothId} onChange={(id) => {
             setBoothId(id);
-            setDesign((old) => ({ ...old, finish: boothById(id).finish }));
+            setDesign((old) => ({ ...old, frame: boothById(id).frame }));
           }} onNext={() => show("frame")} />
         )}
         {step === "frame" && (
-          <FrameStep booth={boothId} value={layoutId} waiting={sameSetup ? shots.length : 0} onBack={() => show("booth")} onChange={(id) => {
+          <FrameStep booth={boothId} value={layoutId} frame={design.frame} frames={frames} onFrame={(frame) => setDesign((old) => ({ ...old, frame }))} waiting={sameSetup ? shots.length : 0} onBack={() => show("booth")} onChange={(id) => {
             setLayoutId(id);
-            setDesign((old) => ({ ...old, stickers: refit(old.stickers, layout, LAYOUTS[id]) }));
+            setDesign((old) => ({ ...old, stickers: refit(old.stickers, layout, layoutFor(id, old.frame)) }));
           }} onNext={enterBooth} />
         )}
         {step === "shoot" && (
@@ -189,12 +193,12 @@ export default function Visit() {
                 setPicks([]);
                 setBoothId("own");
                 setTakenIn({ booth: "own", layout: layoutId });
-                setDesign((old) => ({ ...old, finish: boothById("own").finish }));
+                setDesign((old) => ({ ...old, frame: boothById("own").frame }));
               },
             })} />
         )}
         {step === "pick" && (
-          <PickStep layout={layout} finish={design.finish} shots={shots} picks={picks} onPicks={setPicks} date={date}
+          <PickStep layout={layout} frame={design.frame} shots={shots} picks={picks} onPicks={setPicks} date={date}
             onRetakeAll={() => setQuestion({
               title: "Retake everything?",
               body: `This deletes all ${cuts}, and they cannot be brought back.`,
@@ -208,7 +212,7 @@ export default function Visit() {
             onNext={() => show("decorate")} />
         )}
         {step === "decorate" && (
-          <DecorateStep layout={layout} shots={chosen} design={design} onDesign={setDesign} date={date}
+          <DecorateStep layout={layout} frames={frames} shots={chosen} design={design} onDesign={setDesign} date={date}
             onBack={() => show("pick")}
             onNext={() => {
               unlockSound();
@@ -220,7 +224,8 @@ export default function Visit() {
             onAgain={() => show("booth", () => {
               setShots([]);
               setPicks([]);
-              setDesign({ ...freshDesign(), finish: boothById(boothId).finish });
+              setFrames(framesOn(new Date()));
+              setDesign({ ...freshDesign(), frame: boothById(boothId).frame });
             })} />
         )}
       </main>
