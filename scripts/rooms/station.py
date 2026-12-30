@@ -91,7 +91,7 @@ def sign(which, at, z, s, mat):
         box("sign", (x - 0.24 * s, y - 0.24 * s, z), (x + 0.24 * s, y + 0.24 * s, z + 0.0002), mat, 0)
 
 
-def button(which, at, r, m, down, brief):
+def button(which, at, r, m, down, brief, legend):
     """A lift button: steel cap in a ring that lights up."""
     x, y = at
     stop = which == "stop"
@@ -108,7 +108,7 @@ def button(which, at, r, m, down, brief):
     else:
         sign(which, (x, y), top, r * 0.92, ink)
     if small:
-        words(small.split()[0] if brief else small, r * 0.46, (x, y - r * 1.52, 0.0001), m["ink"], "z", weight=0.00016, depth=0.0001)
+        words(small.split()[0] if brief else small, r * legend, (x, y - r * (1.29 + legend / 2), 0.0001), m["ink"], "z", weight=0.0003, depth=0.0001)
 
 
 def optics(at, m, wide, seat):
@@ -176,13 +176,15 @@ def fit(shape_name, skin, down=False):
             disc("screw", 0.0036, 0.0010, (x, y, 0), m["chrome"], "z", 0.0005)
             box("screw slot", (x - 0.0022, y - 0.0004, 0.0009), (x + 0.0022, y + 0.0004, 0.00105), m["dark"], 0)
     r = s["size"]
+    # How large the words under the buttons are, as a share of a button. A sideways console has no room for more.
+    legend = dict(desktop=0.68, portrait=0.58, landscape=0.46)[shape_name]
     for which, at in s["buttons"].items():
-        button(which, at, r, m, down, shape_name == "portrait")
+        button(which, at, r, m, down, shape_name == "portrait", legend)
     three, eight = s["buttons"]["t3"], s["buttons"]["t8"]
     if side:
-        words("TIMER 초", r * 0.46, (three[0], three[1] + r * 1.50, 0.0001), m["ink"], "z", weight=0.00016, depth=0.0001)
+        words("TIMER 초", r * legend, (three[0], three[1] + r * 1.50, 0.0001), m["ink"], "z", weight=0.00016, depth=0.0001)
     else:
-        words("TIMER 타이머 · 초", r * 0.46, ((three[0] + eight[0]) / 2, three[1] - r * 1.50, 0.0001), m["ink"], "z", weight=0.00016, depth=0.0001)
+        words("TIMER 타이머 · 초", r * legend, ((three[0] + eight[0]) / 2, three[1] - r * (1.29 + legend / 2), 0.0001), m["ink"], "z", weight=0.0003, depth=0.0001)
     sx, sy = s["socket"]
     disc("socket", 0.0105, 0.004, (sx, sy, 0), m["chrome"], "z", 0.001)
     disc("plug", 0.0075, 0.020, (sx, sy, 0), m["black"], "z", 0.002)
