@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from "react";
 import { roomFile } from "@/lib/rooms";
 import { curtain, hum, key, relay, unlockSound } from "@/lib/sound";
-import { BUTTONS, contentOf, onto, openStage, shapeFor, stationFile, type ButtonId, type Mood, type Shape, type Stage, type StationInfo } from "@/lib/station";
+import { BUTTONS, contentOf, onto, openStage, shapeFor, stationFile, stationShapes, type ButtonId, type Mood, type Shape, type Stage } from "@/lib/station";
 import ShotThumb from "./ShotThumb";
 import { TIMERS, useShoot, type ShootProps } from "./useShoot";
 import styles from "./Station.module.css";
@@ -28,9 +28,9 @@ const none = () => Object.fromEntries(BUTTONS.map((id) => [id, 0])) as Record<Bu
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The booth's own camera station: everything the visitor touches in the Shoot step is a part of it. */
-export default function Station(props: ShootProps & { station: StationInfo; quiet: boolean; onSound: () => void }) {
-  const { station, booth, shots, onBack, onOwn, quiet, onSound } = props;
-  const shoot = useShoot(props, true);
+export default function Station(props: ShootProps & { quiet: boolean; onSound: () => void }) {
+  const { booth, shots, onBack, onOwn, quiet, onSound } = props;
+  const shoot = useShoot(props);
   const {
     video, canvas, beat, camera, cutout, downloaded, seconds, setSeconds, running, count, flash, developing, empty, review, mirror,
     devices, deviceId, shooting, enough, full, cuts, problem, info, needed, cellW, cellH, start, stop, takeNow, reopen, choose, reload, pick,
@@ -57,7 +57,7 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
   }, []);
 
   const shape = size && shapeFor(size.w, size.h);
-  const plan = shape && station.shapes[shape];
+  const plan = shape && stationShapes(booth)[shape];
 
   // How large the station is on this screen, and where.
   const rest = useMemo(() => {
@@ -120,7 +120,7 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
     let stageGl: Stage | null = null;
     let frame = 0;
     const box = stage.current!;
-    const still = calm();
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const lights = new Image();
     const parts = new Image();
     const mood: Mood = { lamps: [0, 0], door: 0, screen: 0, tint: [0.2, 0.2, 0.2], flash: 0, ring: 0, ringLevel: 0, tally: 0, lit: none(), down: none(), head: [0, 0] };
@@ -128,11 +128,12 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
     sample.width = sample.height = 4;
     const tiny = sample.getContext("2d", { willReadFrequently: true })!;
     let sampled = 0;
-    let began = entered.has(station.id) || still ? -Infinity : 0;
+    let began = entered.has(booth) || motion.matches ? -Infinity : 0;
     let clicked = began ? 3 : 0;
     let before = performance.now();
     let drawn = "";
     let pointer = [0, 0];
+    let centerAt = Infinity;
     let shown = "";
 
     const come = (now: number) => {
@@ -145,7 +146,7 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
       if (began === -Infinity) return;
       began = -Infinity;
       clicked = 3;
-      entered.add(station.id);
+      entered.add(booth);
       setArrival("done");
     };
 
@@ -154,6 +155,8 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
       const to = target.current;
       if (!to?.rest || !world.current) return;
       const step = Math.min(100, now - before);
+      const still = motion.matches;
+      if (still) settle();
       before = now;
       const ease = (from: number, goal: number, ms: number) => (still || Math.abs(goal - from) < 0.004 ? goal : from + (goal - from) * (1 - Math.exp(-step / ms)));
 
@@ -192,9 +195,14 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
         mood.down[id] = to.down === id ? 1 : ease(mood.down[id], 0, 35);
       }
 
-      // The room shifts a little with the visitor's head, and with a mouse.
+      // The monitor and its hit targets share one perspective. Depth behind it is in the shader.
+      if (now >= centerAt || still) {
+        pointer = [0, 0];
+        centerAt = Infinity;
+      }
       const [hx, hy] = still ? [0, 0] : beat.current.head;
-      mood.head = [ease(mood.head[0], Math.max(-1, Math.min(1, hx * 0.8 + pointer[0] * 0.5)), 320), ease(mood.head[1], Math.max(-1, Math.min(1, hy * 0.6 + pointer[1] * 0.4)), 320)];
+      const lean = (axis: number, head: number) => still ? 0 : ease(mood.head[axis], Math.max(-1, Math.min(1, head + pointer[axis] * 0.82)), 180);
+      mood.head = [lean(0, hx * 0.8), lean(1, hy * 0.6)];
 
       // The live picture tints what is around the monitor.
       if (now - sampled > 450 && canvas.current?.width) {
@@ -233,8 +241,8 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
       // The station itself comes first. Its lamps follow.
       await room.decode();
       if (!open) return;
-      lights.src = stationFile(station.id, `${shape}-light`);
-      parts.src = stationFile(station.id, `${shape}-parts`);
+      lights.src = stationFile(booth, `${shape}-light`);
+      parts.src = stationFile(booth, `${shape}-parts`);
       await Promise.all([lights.decode(), parts.decode()]);
       if (!open || !glass.current) return;
       stageGl = openStage(glass.current, plan, [room, lights, parts], () => setLost(true));
@@ -248,8 +256,17 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
     // Nobody waits behind a curtain for a slow connection.
     const patience = setTimeout(() => come(performance.now()), 1500);
     const point = (event: PointerEvent) => {
-      if (event.pointerType === "mouse") pointer = [(event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1];
+      if (!event.isPrimary || motion.matches) return;
+      centerAt = Infinity;
+      pointer = [(event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1];
     };
+    const release = (event: PointerEvent) => {
+      // Even a tap shorter than one animation frame gets a small response.
+      if (event.isPrimary && event.pointerType !== "mouse") centerAt = performance.now() + 110;
+    };
+    addEventListener("pointerdown", point, { passive: true });
+    addEventListener("pointerup", release);
+    addEventListener("pointercancel", release);
     addEventListener("pointermove", point, { passive: true });
     addEventListener("pointerdown", settle);
     addEventListener("keydown", settle);
@@ -258,11 +275,14 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
       cancelAnimationFrame(frame);
       clearTimeout(patience);
       removeEventListener("pointermove", point);
+      removeEventListener("pointerdown", point);
+      removeEventListener("pointerup", release);
+      removeEventListener("pointercancel", release);
       removeEventListener("pointerdown", settle);
       removeEventListener("keydown", settle);
       stageGl?.close();
     };
-  }, [shape, plan, station, beat, canvas]);
+  }, [shape, plan, booth, beat, canvas]);
 
   // The fan runs while the visitor is in the booth and looking.
   useEffect(() => {
@@ -440,10 +460,11 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
       <h1 tabIndex={-1} className="visuallyHidden">Shoot in the {info.name} booth</h1>
       <p className="visuallyHidden" role="status">{spoken}</p>
       <p className="visuallyHidden" aria-live="polite">{shots.length ? `${shots.length} of ${needed} taken` : ""}</p>
+      <div className={styles.machine}>
       {plan && shape && monitor && (
         <div className={styles.back} style={{ transform: `translate(${rest!.x}px, ${rest!.y}px)`, width: monitor.wide, height: monitor.tall }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Made for this place, at this size. */}
-          <img key={shape} data-room src={stationFile(station.id, shape)} alt="" fetchPriority="high" />
+          <img key={shape} data-room src={stationFile(booth, shape)} alt="" fetchPriority="high" />
         </div>
       )}
       <canvas ref={glass} key={shape ?? "none"} className={styles.gl} aria-hidden="true" />
@@ -497,7 +518,7 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
         {plan && shape && monitor && (
           <>
             <div className={styles.reflection} data-column={monitor.column || undefined} aria-hidden="true"
-              style={{ backgroundImage: `url(${stationFile(station.id, shape)})`, clipPath: `polygon(${plan.quad.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})` }} />
+              style={{ backgroundImage: `url(${stationFile(booth, shape)})`, clipPath: `polygon(${plan.quad.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})` }} />
             <button type="button" className={styles.button} style={press("out")} aria-label="Back" title="Leave the booth" {...hands("out", !shooting, onBack)} />
             <button type="button" className={styles.button} style={press("sound")} aria-label="Booth sounds" aria-pressed={!quiet} title="Sound" {...hands("sound", true, onSound)} />
             <button type="button" className={styles.button} style={press("cam")} aria-label="Change camera" title="Change camera" {...hands("cam", !shooting && camera !== "opening", swap)} />
@@ -517,12 +538,13 @@ export default function Station(props: ShootProps & { station: StationInfo; quie
               data-state={down === "remote" ? "down" : armed ? "on" : "off"} data-ready={(armed && !shooting) || undefined}
               style={{ left: `${HAND[shape].x * 100}%`, top: `${HAND[shape].y * 100}%`, width: `${HAND[shape].w * 100}%` }}
               {...hands("remote", armed, fire)}>
-              <span style={{ backgroundImage: `url(${stationFile(station.id, "remote")})` }} />
+              <span style={{ backgroundImage: `url(${stationFile(booth, "remote")})` }} />
             </button>
           </>
         )}
       </div>
-      {arrival !== "done" && [0, 1].map((i) => <div key={i} className={styles.cloth} data-side={i ? "right" : "left"} aria-hidden="true" style={{ backgroundImage: `url(${stationFile(station.id, "cloth")})` }} />)}
+      </div>
+      {arrival !== "done" && [0, 1].map((i) => <div key={i} className={styles.cloth} data-side={i ? "right" : "left"} aria-hidden="true" style={{ backgroundImage: `url(${stationFile(booth, "cloth")})` }} />)}
     </div>
   );
 }

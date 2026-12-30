@@ -12,13 +12,12 @@ import { releaseSegmenter } from "@/lib/segmenter";
 import { clearSheets } from "@/lib/sheets";
 import type { Shot } from "@/lib/shots";
 import { closeSound, isMuted, setMuted, unlockSound } from "@/lib/sound";
-import { stationOf } from "@/lib/station";
 import { refit } from "@/lib/stickers";
 import Logo from "@/components/Logo";
 import Ask, { type Question } from "./Ask";
 import BoothStep from "./BoothStep";
 import FrameStep from "./FrameStep";
-import ShootStep from "./ShootStep";
+import ShootStep from "./Station";
 import PickStep from "./PickStep";
 import DecorateStep from "./DecorateStep";
 import PrintStep from "./PrintStep";
@@ -144,7 +143,7 @@ export default function Visit() {
 
   const at = indexOf(step);
   /** Standing at a rendered station, where everything belongs to the machine. */
-  const inside = step === "shoot" && !!stationOf(boothId);
+  const inside = step === "shoot";
 
   return (
     <div className={styles.visit} data-step={step} data-booth={boothId} data-inside={inside || undefined}>

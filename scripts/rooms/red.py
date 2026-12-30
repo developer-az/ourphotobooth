@@ -40,7 +40,7 @@ def cushion(rnd, mat, w, h):
     return mesh("cushion", v, f, mat, True, uv)
 
 
-def build():
+def build(station=None):
     vinyl = Mat("red vinyl")
     p = vinyl.where()
     grain = vinyl.node("ShaderNodeTexVoronoi", {"Vector": p, "Scale": 520}).outputs[0]
@@ -150,14 +150,19 @@ def build():
     o = box("ceiling light", (c0 - h, c0 - h, TOP - 0.053), (c0 + h, c0 + h, TOP - 0.047), g, 0.002)
     o.matrix_world = into @ o.matrix_world
 
+    # A red cube to sit on
+    o = box("cube", (-0.19, -0.19, 0.0), (0.19, 0.19, 0.42), vinyl, 0.022)
+    o.matrix_world = Matrix.Translation((0.72, 0.30, 0)) @ Matrix.Rotation(0.5, 4, "Z")
     # ---- camera cabinet across the opposite corner, with a ring light around the lens
     f = -0.86
-    cabinet(f - 0.17, f, plain("red lacquer", (0.36, 0.018, 0.026), 0.22, mottled=0.02, coat=0.6), (0.62, 0.03, 0.05), half=0.27, top=2.02, dark_remote=True)
+    lacquer = plain("red lacquer", (0.36, 0.018, 0.026), 0.22, mottled=0.02, coat=0.6)
+    if station:
+        from station import finish
+        station(finish(lacquer, (0.53, 0.018, 0.024)))
+        return {"camera": dict(at=(0, -0.8, EYE))}
+    cabinet(f - 0.17, f, lacquer, (0.62, 0.03, 0.05), half=0.27, top=2.02, dark_remote=True)
     for s in (-1, 1):
         x = s * 0.325
         box("strip frame", (x - 0.052, f - 0.10, 0.98), (x + 0.052, f + 0.012, 1.98), black, 0.004)
         box("strip", (x - 0.043, f + 0.010, 0.99), (x + 0.043, f + 0.0145, 1.97), glow("strip %d" % s, (1, 0.96, 0.92), 21 if s < 0 else 13, (x, f, 1.48), (0.2, 0, 0.5), 0.35, 0.02, 0.10), 0.002)
-    # A red cube to sit on
-    o = box("cube", (-0.19, -0.19, 0.0), (0.19, 0.19, 0.42), vinyl, 0.022)
-    o.matrix_world = Matrix.Translation((0.72, 0.30, 0)) @ Matrix.Rotation(0.5, 4, "Z")
     return {"camera": dict(at=(0, -0.8, EYE))}

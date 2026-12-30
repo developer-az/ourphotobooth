@@ -51,6 +51,10 @@ far = float(np.percentile(inv, 1))
 behind = np.clip((still - inv) / (still - far), 0, 1)
 behind = blur(np.repeat(behind[:, :, None], 3, 2), 1.6)
 tiles = [picture("dim", tw, th), picture("flash", tw, th), picture("glow", tw, th), np.clip(smaller(behind, tw, th), 0, 1)]
+if "ambient" in o:
+    # Studio softboxes stay on in the glow pass. Only add what the monitor contributes.
+    tiles[2] = np.maximum(tiles[2] ** 2.2 - tiles[0] ** 2.2, 0) ** (1 / 2.2)
+    tiles[0] *= float(o["ambient"])
 write(np.concatenate([np.concatenate(tiles[:2], 1), np.concatenate(tiles[2:], 1)], 0), "-light")
 
 lit, press = picture("lit", width, height), picture("press", width, height)

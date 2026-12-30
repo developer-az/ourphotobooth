@@ -10,16 +10,18 @@ Run one step at a time with `blender -b --factory-startup --disable-autoexec -P 
 5. `mock.py`: a cut-out stood in the room using only the exported light. `render.py ... with01` is the true answer to compare it with.
 6. `web.sh`: the files in `public/rooms/ROOM` and `src/lib/rooms/ROOM.json`. Needs `cwebp` and `ffmpeg`.
 
-The camera station of the Shoot step (`station.py`, so far for the elevator) has its own path. SHAPE is `desktop`, `portrait` or `landscape`:
+The camera station of the Shoot step (`station.py`) has its own path. SHAPE is `desktop`, `portrait` or `landscape`. The elevator uses these settings:
 
 1. `render.py ROOM station:SHAPE WIDTH 256 DIR/SHAPE-PASS PASS guest` for the passes `room`, `lit` and `press` at 2880, 1500 or 2240 pixels wide, and `dim`, `flash` and `glow` at half that. `... 640 8 DIR/SHAPE-depth room depth` writes distance. The `room` pass also writes where the monitor, the lens and every button are.
 2. `pack.py DIR SHAPE OUT WIDTH` develops and packs them.
 3. `render.py ROOM remote 520 256 DIR/remote-PASS PASS` for `room`, `lit` and `press`, and `render.py ROOM cloth 600 256 DIR/cloth dim`; then `develop.py ... exposure=0.9 cut`.
 4. `station.sh` writes `public/rooms/ROOM/station` and `src/lib/rooms/ROOM-station.json`.
 
-Another room joins by calling `station(skin)` from its `build`, as `elevator.py` does, and by its line in `src/lib/station.ts`.
+Sky, navy, red and own use the same geometry at 2160, 1120 and 1680 pixels respectively for desktop, portrait and landscape. Render `room` at 64 samples, `depth` at 640 pixels and 4 samples, all other passes at half width and 24 samples. Pack with `ambient=0.42` to isolate the monitor glow from the studio lights. Run `station.sh ROOM PACKED_DIR`; these four share `src/lib/rooms/station.json` and the elevator's remote and curtain. `own.py` supplies only the surroundings of the monitor. The live view in My room stays unprocessed.
 
-Final sizes: booth 2560 at 512 samples, sphere 6144 at 288. `web.sh` and the viewer share `src/lib/rooms/openings.json`: field of view and each layout's [yaw, pitch] in degrees, positive right and up.
+The four panoramas use the desktop station with the remote hanging from its cord (`station.parked`). Rebuild just the sphere and initial views when changing the station. The camera looking the other way and the light meter retain the original setup.
+
+Final sizes: booth 2560 at 512 samples, sphere 6144 at 48. `web.sh` and the viewer share `src/lib/rooms/openings.json`: field of view and each layout's [yaw, pitch] in degrees, positive right and up.
 
 `ROOM_ASSETS` holds the downloads (`acg/NAME`, `ph/NAME`), `ROOM_PEOPLE` the avatars. None of them are in this repository.
 

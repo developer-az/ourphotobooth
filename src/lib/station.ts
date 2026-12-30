@@ -1,5 +1,5 @@
-import type { BoothId } from "./booths";
 import elevator from "./rooms/elevator-station.json";
+import shapes from "./rooms/station.json";
 
 /**
  * The camera station of the Shoot step: photoreal pictures from `scripts/rooms/station.py`,
@@ -27,17 +27,11 @@ export interface StationShape {
   /** Where the lit lens, the lit console and the pressed console are in the picture and in the parts file. */
   parts: Box[];
 }
-export interface StationInfo {
-  id: Exclude<BoothId, "own">;
-  shapes: Record<Shape, StationShape>;
-}
+// The smaller render set has slightly different rounding in the packed button atlas.
+export const stationShapes = (id: string): Record<Shape, StationShape> => id === "elevator" ? elevator : shapes;
 
-const STATIONS: Partial<Record<BoothId, StationInfo>> = { elevator: { id: "elevator", shapes: elevator } };
-
-/** The booth's rendered station, or null for a booth that does not have one yet. */
-export const stationOf = (booth: BoothId) => STATIONS[booth] ?? null;
-
-export const stationFile = (id: string, name: `${Shape}${"" | "-light" | "-parts"}` | "remote" | "cloth") => `/rooms/${id}/station/${name}.webp`;
+export const stationFile = (id: string, name: `${Shape}${"" | "-light" | "-parts"}` | "remote" | "cloth") =>
+  `/rooms/${name === "remote" || name === "cloth" ? "elevator" : id}/station/${name}.webp`;
 
 /** The fit-out for a stage of this size. Sideways phones have the lens beside the monitor, where their own camera is. */
 export const shapeFor = (width: number, height: number): Shape => (width / height < 0.86 ? "portrait" : height < 480 && width / height > 1.5 ? "landscape" : "desktop");

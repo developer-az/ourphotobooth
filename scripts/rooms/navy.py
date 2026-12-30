@@ -20,7 +20,7 @@ def rough_paint(name, colour, axis, rough=0.6):
     return m.mat
 
 
-def build():
+def build(station=None):
     wall_x = rough_paint("charcoal x", (0.060, 0.063, 0.072), "x")
     wall_y = rough_paint("charcoal y", (0.060, 0.063, 0.072), "y")
     black = plain("black plastic", (0.014, 0.014, 0.016), 0.36, bump=0.00002)
@@ -101,7 +101,14 @@ def build():
     tube("lamp stem", [(-1.02, 1.80, 0.0), (-1.02, 1.80, 1.40)], 0.008, brass, False)
     disc("lamp foot", 0.12, 0.018, (-1.02, 1.80, 0), brass, "z", 0.006)
 
-    cabinet(FRONT, -0.86, lacquer, (0.045, 0.065, 0.20), dark_remote=True)
+    if station:
+        from station import finish
+        skin = finish(lacquer, (0.035, 0.065, 0.19), brass)
+        # Polished steel reflects the unlit black wall over the engraved digits.
+        skin["cap"] = plain("porcelain", (0.87, 0.81, 0.68), 0.28, coat=0.35)
+        station(skin)
+    else:
+        cabinet(FRONT, -0.86, lacquer, (0.045, 0.065, 0.20), dark_remote=True)
 
     # ---- left wall: a dressing table mirror with bulbs, a shelf and things to wear
     my, mz = 0.02, 1.52
