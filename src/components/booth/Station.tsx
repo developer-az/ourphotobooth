@@ -359,7 +359,7 @@ export default function Station(props: ShootProps & { quiet: boolean; onSound: (
       if ((event.key !== " " && event.key !== "Enter") || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
       if (document.querySelector("dialog[open]")) return;
       const at = event.target as HTMLElement;
-      if (at.closest("button, a, select") || (at instanceof HTMLInputElement && !at.checked)) return;
+      if (event.defaultPrevented || at.isContentEditable || at.closest("button, a, input, select, textarea, form")) return;
       event.preventDefault();
       tap("remote");
       fire();
@@ -385,7 +385,7 @@ export default function Station(props: ShootProps & { quiet: boolean; onSound: (
     const sh = Math.round((sw * plan.screen[1]) / plan.screen[0]);
     const ratio = cellW / cellH;
     const column = shape === "landscape";
-    const bar = column ? 88 : Math.round(Math.max(42, Math.min(60, sh * 0.095)));
+    const bar = column ? 88 : Math.round(Math.max(shape === "portrait" ? 56 : 42, Math.min(60, sh * 0.095)));
     const pw = column ? Math.min(sh * ratio, sw - bar) : Math.min((sh - bar) * ratio, sw);
     const ph = pw / ratio;
     const beside = (sw - pw) / 2;
@@ -412,7 +412,7 @@ export default function Station(props: ShootProps & { quiet: boolean; onSound: (
     : empty && camera === "live" ? { en: "Nobody in the picture yet", ko: "카메라 앞에 서 주세요" }
     : running ? null
     : shots.length ? { en: shape === "portrait" && enough ? `Press for ${needed - shots.length} more` : `Press the red button for ${needed - shots.length} more`, ko: "버튼을 누르면 이어서 찍어요" }
-    : { en: "Press the red button to start", ko: "리모컨을 누르면 시작해요" };
+    : { en: "Press red to start", ko: "빨간 버튼으로 시작해요" };
   // Read out once each. The countdown itself only beeps.
   const spoken = problem || failed || look || camera === "opening" ? "" : developing ? "Developing your cuts." : said ? said.text
     : loading ? (slow ? "Still loading. The connection is slow." : `Preparing ${info.name}.`)

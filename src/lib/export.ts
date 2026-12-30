@@ -93,7 +93,7 @@ export function canShareFiles() {
 }
 
 /** Returns what happened. A cancelled share sheet counts as "cancelled", never as a download. */
-export async function saveFile(blob: Blob, name: string): Promise<"shared" | "cancelled" | "downloaded" | "tap-again"> {
+export async function saveFile(blob: Blob, name: string): Promise<"shared" | "cancelled" | "downloaded"> {
   const file = new File([blob], name, { type: blob.type });
   if (canShareFiles() && navigator.canShare({ files: [file] })) {
     try {
@@ -102,8 +102,6 @@ export async function saveFile(blob: Blob, name: string): Promise<"shared" | "ca
     } catch (error) {
       const reason = error instanceof DOMException ? error.name : "";
       if (reason === "AbortError") return "cancelled";
-      // The tap expired while the file was being made; the next tap can share it.
-      if (reason === "NotAllowedError") return "tap-again";
     }
   }
   const url = URL.createObjectURL(blob);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import styles from "./Ask.module.css";
 
 export interface Question {
@@ -16,10 +16,10 @@ export interface Question {
 /** Asks before something is lost. Escape and a tap outside both mean no. */
 export default function Ask({ question, inside, onClose }: { question: Question; /** Asked on a booth's monitor instead of the shop's paper. */ inside?: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    // Closing hands the focus back to where it was.
+    // Close before React detaches the dialog so the browser restores focus.
     return () => dialog.close();
   }, []);
   return (

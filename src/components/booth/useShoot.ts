@@ -263,7 +263,7 @@ export function useShoot({ darkroom, booth, layout, shots, onShots, onDone }: Sh
       }
       if (missed || !run.on || lastTime < 0 || now < run.holdUntil) return;
       const left = run.deadline - now;
-      const second = Math.ceil(left / 1000);
+      const second = Math.ceil(Math.min(left, run.wait) / 1000);
       if (left <= 0) {
         try { snap(now); } catch { fail(); }
       }

@@ -79,7 +79,6 @@ export default function PrintStep({ layout, shots, darkroom, design, date, onBac
         shared: "Done.",
         cancelled: "Nothing was saved.",
         downloaded: `Your ${kind.toUpperCase()} is in your downloads.`,
-        "tap-again": `Your ${kind.toUpperCase()} is ready. Tap ${kind.toUpperCase()} once more to save it.`,
       }[result]);
     } catch {
       setMessage("That file could not be made. Try again, or choose another format.");

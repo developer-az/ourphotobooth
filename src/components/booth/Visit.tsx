@@ -207,7 +207,17 @@ export default function Visit() {
                 setPicks([]);
               }),
             })}
-            onReshoot={(keep) => show("shoot", () => setShots(keep))}
+            onReshoot={(keep) => {
+              const lost = shots.length - keep.length;
+              const retake = () => show("shoot", () => setShots(keep));
+              if (!lost) return retake();
+              const discarded = lost === 1 ? "1 cut" : `${lost} cuts`;
+              setQuestion({
+                title: "Retake the other cuts?",
+                body: `You’ll keep ${keep.length} of your ${cuts}. This permanently deletes the other ${discarded}.`,
+                yes: `Delete ${discarded}`, no: "Keep all cuts", onYes: retake,
+              });
+            }}
             onNext={() => show("decorate")} />
         )}
         {step === "decorate" && (
@@ -220,11 +230,16 @@ export default function Visit() {
         )}
         {step === "print" && (
           <PrintStep layout={layout} shots={chosen} darkroom={darkroom} design={design} date={date} onBack={() => show("decorate")}
-            onAgain={() => show("booth", () => {
-              setShots([]);
-              setPicks([]);
-              setFrames(framesOn(new Date()));
-              setDesign({ ...freshDesign(), frame: boothById(boothId).frame });
+            onAgain={() => setQuestion({
+              title: "Start a new visit?",
+              body: `This permanently deletes your ${cuts} and design from this page. Save your print first.`,
+              yes: `Delete ${cuts}`, no: "Stay here",
+              onYes: () => show("booth", () => {
+                setShots([]);
+                setPicks([]);
+                setFrames(framesOn(new Date()));
+                setDesign({ ...freshDesign(), frame: boothById(boothId).frame });
+              }),
             })} />
         )}
       </main>
