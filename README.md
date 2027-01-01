@@ -1,73 +1,51 @@
-# OurPhotobooth
+<h1 align="center">OurPhotobooth</h1>
 
-A web photobooth built with Next.js. Pick a strip layout, capture a countdown burst from your camera, decorate the strip, and download it as a PNG, JPG, or animated GIF.
+<p align="center">
+  Make a photo strip in your browser. Save your favorite poses as an image or replay the countdown as a GIF.
+</p>
 
-## Highlights
+<p align="center">
+  <strong><a href="https://ourphotobooth.vercel.app/booth">Open the booth</a></strong> &nbsp; · &nbsp;
+  <a href="#run-locally">Run locally</a> &nbsp; · &nbsp;
+  <a href="#deployment">Deployment</a>
+</p>
 
-- Strip layouts: 4-cut diagonal, 3-cut diagonal, 4-cut square, and 6-cut grid
-- Countdown capture that records a short burst for each frame
-- Live filters: Normal, B/W, Soft, and Vintage
-- Sticker placement, resizing, and border colors in the editor
-- Downloads: PNG, JPG, and animated GIF
+![The strip editor with four photos of the pixel cat mascot, border colors, stickers and download controls](docs/editor.webp)
 
-## Tech Stack
+## Inside the booth
 
-- Next.js 16 (App Router) and React 19
-- TypeScript
-- `react-webcam` for capture
-- `html2canvas`, `file-saver`, and `gif.js` for export
-- CSS Modules and `lucide-react`
+| 01 · Choose a layout | 02 · Take your photos |
+| --- | --- |
+| ![Layout picker showing the four strip designs](docs/layouts.webp) | ![Live camera preview with the pixel cat and filter controls](docs/camera.webp) |
+| Pick a three- or four-shot diagonal strip, a four-shot square, or a six-shot grid. | Allow camera access, choose Normal, B/W, Soft, or Vintage, then press **Start Capture**. Each shot gets a three-second countdown. |
 
-## Getting Started
+**03 · Finish your strip.** Pick a border color, then drag and resize stickers. Download a **PNG** or **JPG** for the final pose in each frame. Choose **GIF** to include the moments leading up to each shot.
 
-Node.js 24 is required. Next.js 16 needs Node.js 20.9 or newer, and Vercel only accepts Node.js 22 or 24 for new deployments.
+<sub>The screenshots use the project’s pixel cat as a simulated camera feed.</sub>
+
+## Run locally
+
+Use **Node.js 24** and npm. From the repository root:
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Allow camera access when you start a booth.
+Open [localhost:3000/booth](http://localhost:3000/booth) and select a layout to trigger the camera permission prompt.
 
-## Scripts
+Run `npm run lint` to check the code. To preview a production build, run `npm run build` followed by `npm start`.
 
-- `npm run dev` — start the development server
-- `npm run build` — build for production
-- `npm run start` — run the production server
-- `npm run lint` — run ESLint
+## How it works
 
-## How It Works
+The app uses Next.js 16 (App Router), React 19, TypeScript, and CSS Modules.
 
-1. Start the booth from the home page.
-2. Choose a strip layout.
-3. Capture each photo. A countdown records a burst, and the last frame is the still.
-4. Add stickers and a border color.
-5. Export PNG, JPG, or GIF. GIF export replays the burst and can take a few seconds.
+- [Booth page](src/app/booth/page.tsx) tracks the selected layout, filter, and photo bursts across all three steps.
+- [Camera](src/components/Camera.tsx) uses `react-webcam` to capture a frame every 100 ms during the countdown, plus a final still at zero.
+- [Photo editor](src/components/PhotoEditor.tsx) renders the decorated strip with `html2canvas`, encodes animated frames with `gif.js`, and saves downloads with `file-saver`.
 
-## Project Structure
+## Deployment
 
-```text
-src/
-  app/
-    page.tsx            # Landing page
-    booth/page.tsx      # Layout, camera, and editor flow
-    layout.tsx          # Shared navbar and footer
-  components/
-    Camera.tsx          # Webcam capture
-    LayoutSelector.tsx  # Strip layout picker
-    PhotoEditor.tsx     # Stickers, borders, and export
-  context/
-    NavbarContext.tsx   # Booth step indicator in the navbar
-public/
-  gif.worker.js         # Worker used by GIF export
-```
+The [live site](https://ourphotobooth.vercel.app) deploys from GitHub to Vercel. Keep the project’s **Build and Deployment → Node.js Version** set to **24.x** to match `package.json` and `.node-version`. If a build fails before installation with a discontinued Node.js 20 warning, update that setting and redeploy.
 
-## Deploying to Vercel
-
-This app deploys as a Next.js project. `package.json` sets `engines.node` to `24.x`, and `.node-version` is `24`.
-
-That pin matters because this project was created while Node.js 20 was a valid Vercel runtime. On October 1, 2026 Vercel disabled Node.js 20 for new builds. The existing production deployment keeps serving, but a new deployment is rejected while the project is still set to 20.x. `engines.node` tells the build to use 24.x. If Vercel still fails before install with `Node.js Version "20.x" is discontinued`, open the project settings, go to Build and Deployment, and set Node.js Version to 24.x. That setting chooses the build image.
-
-Pushing to the connected GitHub repository creates the deployment. Production is [https://ourphotobooth.vercel.app](https://ourphotobooth.vercel.app).
-
-GIF export loads `/gif.worker.js` from `public/`. Keep that file in place when deploying.
+Keep [`public/gif.worker.js`](public/gif.worker.js) available at `/gif.worker.js` so the browser can encode animated strips.
