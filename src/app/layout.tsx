@@ -1,43 +1,26 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
-import { NavbarProvider } from "@/context/NavbarContext";
+import type { Metadata, Viewport } from "next";
+import { Gaegu, Gothic_A1 } from "next/font/google";
+import BackGate from "@/components/BackGate";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Preloading these Korean families queues hundreds of unicode ranges ahead of hydration.
+const sans = Gothic_A1({ variable: "--font-sans", weight: ["200", "400", "600"], preload: false });
+const hand = Gaegu({ variable: "--font-hand", weight: "400", preload: false });
 
 export const metadata: Metadata = {
-  title: "Photobooth",
-  description:
-    "Capture multi-shot photo strips, add filters and stickers, and export PNG, JPG, or GIF.",
+  metadataBase: new URL("https://ourphotobooth.vercel.app"),
+  title: "OurPhotobooth",
+  description: "A Korean-style self photo studio in your browser. Pick a booth, shoot, choose your cuts, decorate and print.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f1eee7" };
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
-        <NavbarProvider>
-          <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-            <Navbar />
-            <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-              {children}
-            </main>
-            <Footer />
-          </div>
-        </NavbarProvider>
+    <html lang="en" className={`${sans.variable} ${hand.variable}`}>
+      <body>
+        <BackGate />
+        {children}
       </body>
     </html>
   );

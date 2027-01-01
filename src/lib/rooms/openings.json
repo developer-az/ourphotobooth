@@ -1,0 +1,7 @@
+{
+  "fov": 88,
+  "sky": { "desktop": [91, -15], "portrait": [87, -12], "landscape": [89, -14] },
+  "navy": { "desktop": [84, -13], "portrait": [80, -10], "landscape": [82, -12] },
+  "red": { "desktop": [10, -6], "portrait": [15, -5], "landscape": [12, -6] },
+  "elevator": { "desktop": [143, -10], "portrait": [138, -7], "landscape": [141, -9] }
+}
