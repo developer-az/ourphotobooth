@@ -1,8 +1,19 @@
-# OurPhotobooth
+<h1 align="center">OurPhotobooth</h1>
 
-A Korean-style self photo studio in the browser. Walk past the wall of prints, pick a booth, let the timer shoot more cuts than you need, choose the best ones, decorate them and take the print home as a PNG, JPG or moving GIF.
+<p align="center">
+  A Korean-style self photo studio in your browser.<br>
+  <a href="https://ourphotobooth.vercel.app/"><strong>들어가기 · Come in</strong></a> &nbsp; · &nbsp;
+  <a href="#getting-started">Run locally</a> &nbsp; · &nbsp;
+  <a href="#how-it-works">How it works</a>
+</p>
 
-Everything happens on the visitor's device. Camera pictures are never uploaded, and the pages tell the browser to refuse connections, images and forms that point to another site.
+[![Studio entrance with a wall of photo strips surrounding the OurPhotobooth mirror](docs/entrance.webp)](https://ourphotobooth.vercel.app/)
+
+Pick a booth, pose for the timer, then choose your favorite shots. Decorate the print and take it home as a PNG, JPG or moving GIF. **Your photos stay on your device.** The browser blocks connections, images and form submissions to other sites.
+
+| Choose a booth | Choose a frame |
+| :--- | :--- |
+| [![Sky blue studio panorama and the five booth choices](docs/studio.webp)](docs/studio.webp) | [![Four print layouts and eight frame designs, including the seasonal First snow frame](docs/frames.webp)](docs/frames.webp) |
 
 ## The visit
 
